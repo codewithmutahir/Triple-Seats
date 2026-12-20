@@ -176,7 +176,7 @@ function main() {
   replaceWorkspaceDeps(apiPkg.dependencies);
   // Hostinger runs npm install without lockfile — pin auth deps to avoid surprise major upgrades.
   if (apiPkg.dependencies?.["better-auth"]) {
-    apiPkg.dependencies["better-auth"] = "1.7.1";
+    apiPkg.dependencies["better-auth"] = "1.7.7";
   }
   writeUtf8(apiPkgPath, `${JSON.stringify(apiPkg, null, 2)}\n`);
 

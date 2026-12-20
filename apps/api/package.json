@@ -21,7 +21,7 @@
     "@sentry/profiling-node": "^10.63.0",
     "@tripeseats/auth": "workspace:*",
     "@tripeseats/database": "workspace:*",
-    "better-auth": "1.7.1",
+    "better-auth": "1.7.7",
     "bullmq": "^6.9.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
@@ -32,7 +32,7 @@
     "react": "18.3.1",
     "resend": "^4.0.1",
     "winston": "^3.19.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
