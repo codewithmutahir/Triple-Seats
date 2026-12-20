@@ -30,6 +30,27 @@
 - [ ] `RESEND_API_KEY`
 - [ ] `RESEND_FROM_EMAIL`
 - [ ] `BETTER_AUTH_API_KEY`
+- [ ] `REDIS_URL` — Upstash `rediss://` URL (quote send queue). Required in prod.
+- [ ] `QUOTE_SEND_CONCURRENCY` — default 3
+
+## Background Worker (quote send queue)
+
+Quote email send BullMQ queue se chalta hai. Bina worker chale prod mein quote send `sending` par atak jayega.
+
+**Default (Hostinger single Node app):** worker API ke andar hi chalta hai.
+- Bas `REDIS_URL` set karo. API start hote hi log dikhega: `[worker] quote-send worker started in API process`.
+- Naya process ya pm2 ki zarurat nahi.
+- Band karna ho to `QUOTE_WORKER_IN_API=false` set karo.
+
+**Alag process (VPS ya second service):** `QUOTE_WORKER_IN_API=false` karke `pnpm start:worker` chalao.
+- VPS par process manager (pm2/systemd) se `node dist/worker.js` chalao. Logs process manager ke through dekho.
+
+Notes:
+- Upstash: eviction policy `noeviction` rakho.
+- Worker ko API ke saath same `DATABASE_URL` / `RESEND_API_KEY` chahiye.
+- Verify: quote send karo, email aaye, aur quote status `sent` ho.
+
+## Web Environment Variables
 
 ### Web (required)
 

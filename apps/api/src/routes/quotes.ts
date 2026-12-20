@@ -2,7 +2,13 @@ import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 import { Router, type Request, type Response } from "express";
 
-import { calculateQuoteTotals, formatTierLabel, getActiveTier, tiersForCustomerType } from "../lib/quote-totals";
+import {
+  calculateQuoteTotals,
+  isGuestDrivenUnit,
+  normalizeLineQuantity,
+  resolveQuantityOnUpdate,
+  tiersForCustomerType
+} from "../lib/quote-totals";
 import {
   parseItemCategory,
   parseQuoteStatus,
@@ -13,7 +19,9 @@ import {
   serializeQuoteTotalsPatch,
   type QuoteWithRelations
 } from "../lib/quote-serialize";
-import { getResend, resendFromEmail } from "../lib/mail";
+import { getResend } from "../lib/mail";
+import { sendQuoteEmailInline } from "../lib/quote-send-job";
+import { enqueueQuoteSend, isQueueEnabled } from "../lib/queue/quote-send-queue";
 import { getAuthorizedSession } from "../lib/authorized-session";
 import { handleRouteError } from "../lib/route-errors";
 import { timer } from "../lib/perf";
@@ -686,7 +694,9 @@ router.post("/:id/items", async (req: Request, res: Response) => {
       await prisma.quoteLineItem.update({
         where: { id: existing.id },
         data: {
-          quantity: existing.quantity + Math.max(0, quantity),
+          quantity: isGuestDrivenUnit(unitType, category)
+            ? 1
+            : existing.quantity + Math.max(0, quantity),
           unitPrice: Math.max(0, body.unitPrice)
         }
       });
@@ -698,7 +708,7 @@ router.post("/:id/items", async (req: Request, res: Response) => {
           menuItemId,
           category,
           name: trimmedName,
-          quantity: Math.max(0, quantity),
+          quantity: normalizeLineQuantity(unitType, quantity, category),
           unitPrice: Math.max(0, body.unitPrice),
           unitType,
           notes: body.notes?.trim() || null
@@ -833,6 +843,15 @@ router.patch("/:id/items/:itemId", async (req: Request, res: Response) => {
         return res.status(400).json({ error: "Invalid category." });
       }
       data.category = category;
+    }
+
+    const nextQuantity = resolveQuantityOnUpdate(existing, {
+      unitType: body.unitType,
+      category: body.category,
+      quantity: body.quantity
+    });
+    if (nextQuantity !== undefined) {
+      data.quantity = nextQuantity;
     }
 
     if (Object.keys(data).length === 0) {
@@ -1156,121 +1175,6 @@ router.post("/:id/labor-sheet", async (req: Request, res: Response) => {
   }
 });
 
-type SessionCaterer = Prisma.CatererGetPayload<Record<string, never>>;
-
-async function applySendTierFixes(
-  quoteId: string,
-  catererId: string,
-  lineItems: QuoteWithRelations["lineItems"],
-  guestCount: number,
-  customerType: CustomerTypeValue
-) {
-  const tierUpdates: Prisma.PrismaPromise<unknown>[] = [];
-
-  for (const item of lineItems) {
-    if (item.unitType !== "tiered_per_head" || item.appliedTier != null) continue;
-
-    const pkg = item.packageId
-      ? await prisma.cateringPackage.findFirst({
-          where: { id: item.packageId, catererId },
-          include: { tiers: { orderBy: { minGuests: "asc" } } }
-        })
-      : null;
-
-    const activeTier = pkg ? getActiveTier(pkg.tiers, guestCount, customerType) : null;
-    if (activeTier) {
-      tierUpdates.push(
-        prisma.quoteLineItem.update({
-          where: { id: item.id },
-          data: {
-            appliedTier: activeTier.pricePerHead,
-            appliedTierLabel: formatTierLabel(activeTier),
-            unitPrice: activeTier.pricePerHead,
-            notes: formatTierLabel(activeTier)
-          }
-        })
-      );
-    }
-  }
-
-  if (tierUpdates.length > 0) {
-    await prisma.$transaction(tierUpdates);
-  }
-}
-
-async function processSendJob(quoteId: string, caterer: SessionCaterer) {
-  try {
-    const quote = await loadQuoteForCaterer(quoteId, caterer.id);
-    if (!quote) {
-      throw new Error(`Quote ${quoteId} not found for send job.`);
-    }
-
-    const guestEmail = quote.event?.primaryGuest?.email?.trim();
-    if (!guestEmail) {
-      throw new Error(`Quote ${quoteId} has no guest email.`);
-    }
-
-    const guestCount = quote.event?.guestCountEstimate ?? 0;
-    const customerType = quote.event?.customerType ?? "b2c";
-
-    await applySendTierFixes(quoteId, caterer.id, quote.lineItems, guestCount, customerType);
-
-    const quoteForSend = await loadQuoteForCaterer(quoteId, caterer.id);
-    if (!quoteForSend) {
-      throw new Error(`Quote ${quoteId} not found after tier fixes.`);
-    }
-
-    const resend = getResend();
-    if (!resend) {
-      throw new Error("Email service is not configured.");
-    }
-
-    const quoteData = quoteForSend as QuoteWithRelations;
-    const { generateQuotePdfBuffer, buildQuoteEmailHtml } = await loadQuotePdf();
-    const pdfBuffer = await generateQuotePdfBuffer(quoteData);
-    if (!pdfBuffer.length) {
-      throw new Error("Generated PDF was empty.");
-    }
-
-    const menuPreferences = await loadMenuPreferencesForEvent(quoteData.eventId);
-    const html = buildQuoteEmailHtml(quoteData, caterer, menuPreferences);
-
-    const { error: sendError } = await resend.emails.send({
-      from: resendFromEmail(),
-      to: guestEmail,
-      subject: "Your Catering Quote from CaterPro",
-      html,
-      attachments: [
-        {
-          filename: `quote-${quoteId}.pdf`,
-          content: pdfBuffer.toString("base64")
-        }
-      ]
-    });
-    if (sendError) {
-      throw sendError;
-    }
-
-    await prisma.quote.update({
-      where: { id: quoteId },
-      data: { status: "sent" }
-    });
-
-    await persistQuoteTotals(quoteId);
-  } catch (err) {
-    if (process.env.NODE_ENV !== "production") {
-      console.error(`Quote send job failed for ${quoteId}:`, err);
-    } else {
-      console.error(`Quote send job failed for ${quoteId}:`, err instanceof Error ? err.message : err);
-    }
-
-    await prisma.quote.update({
-      where: { id: quoteId },
-      data: { status: "send_failed" }
-    });
-  }
-}
-
 router.post("/:id/send", async (req: Request, res: Response) => {
   try {
     const { caterer } = await getAuthorizedSession(req, "quotes:write");
@@ -1290,23 +1194,37 @@ router.post("/:id/send", async (req: Request, res: Response) => {
       return res.status(503).json({ error: "Email service is not configured." });
     }
 
-    if (quote.status === "sending") {
+    // Atomic claim: double-click / parallel request par sirf ek hi job banega
+    const previousStatus = quote.status;
+    const claimed = await prisma.quote.updateMany({
+      where: { id: quoteId, catererId: caterer.id, status: { not: "sending" } },
+      data: { status: "sending" }
+    });
+    if (claimed.count === 0) {
       return res.status(202).json({ status: "processing", quoteId });
     }
 
-    const updated = await prisma.quote.updateMany({
-      where: { id: quoteId, catererId: caterer.id },
-      data: { status: "sending" }
-    });
-    if (updated.count === 0) {
-      return res.status(404).json({ error: "Quote not found." });
+    if (!isQueueEnabled()) {
+      // Dev fallback: REDIS_URL nahi hai to purane tarah inline chalao
+      res.status(202).json({ status: "processing", quoteId });
+      setImmediate(() => {
+        void sendQuoteEmailInline(quoteId, caterer.id);
+      });
+      return;
     }
 
-    res.status(202).json({ status: "processing", quoteId });
+    try {
+      await enqueueQuoteSend({ quoteId, catererId: caterer.id });
+    } catch (enqueueErr) {
+      console.error("[quotes] could not enqueue quote send:", enqueueErr instanceof Error ? enqueueErr.message : enqueueErr);
+      await prisma.quote.updateMany({
+        where: { id: quoteId, catererId: caterer.id },
+        data: { status: previousStatus }
+      });
+      return res.status(503).json({ error: "Could not queue the quote send. Please try again." });
+    }
 
-    setImmediate(() => {
-      void processSendJob(quoteId, caterer);
-    });
+    return res.status(202).json({ status: "processing", quoteId });
   } catch (e) {
     return handleRouteError(res, e, "Quotes");
   }

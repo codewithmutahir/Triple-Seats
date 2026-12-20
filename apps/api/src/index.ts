@@ -25,6 +25,8 @@ import { ensureQuoteUnitEnum } from "./lib/ensure-quote-units";
 import { allowedWebOrigins, isAllowedWebOrigin } from "./lib/origins";
 import { logger } from "./lib/logger";
 import { getResend } from "./lib/mail";
+import { closeQueues } from "./lib/queue/quote-send-queue";
+import { startBackgroundWorkers, type BackgroundWorkers } from "./workers/start-background-workers";
 import { authWriteLimiter, generalLimiter, isLoadTestMode } from "./lib/rate-limit";
 import { accountRouter } from "./routes/account";
 import { bookingsRouter } from "./routes/bookings";
@@ -288,7 +290,17 @@ async function start() {
   }
 
   void connectDbAndEnsureSchema();
+
+  // Quote send worker API ke andar chalega (default). QUOTE_WORKER_IN_API=false se band.
+  if (process.env.QUOTE_WORKER_IN_API !== "false") {
+    backgroundWorkers = startBackgroundWorkers();
+    if (backgroundWorkers) {
+      console.log("[worker] quote-send worker started in API process");
+    }
+  }
 }
+
+let backgroundWorkers: BackgroundWorkers | null = null;
 
 process.on("unhandledRejection", (reason) => {
   console.error("[unhandledRejection]", reason);
@@ -301,12 +313,15 @@ process.on("uncaughtException", (err) => {
 
 process.on("SIGTERM", async () => {
   console.log("SIGTERM received, shutting down...");
+  await backgroundWorkers?.close();
+  await closeQueues();
   await disconnectDB();
   process.exit(0);
 });
 
 process.on("SIGINT", async () => {
   console.log("SIGINT received, shutting down...");
+  await closeQueues();
   await disconnectDB();
   process.exit(0);
 });
