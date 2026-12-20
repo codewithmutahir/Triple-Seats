@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
+
+// Pure functions only — stub the DB client so no PrismaClient is built (CI has no DATABASE_URL).
+vi.mock("@tripeseats/database", () => ({ prisma: {} }));
 
 import {
   dollarsToCloverCents,
