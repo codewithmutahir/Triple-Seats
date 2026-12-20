@@ -114,6 +114,8 @@ export function CloverPaymentsSection() {
       {canWrite && data?.oauthAvailable ? (
         <div className="flex flex-wrap gap-2">
           <Button asChild>
+            {/* API route (OAuth redirect) hai, page nahi: next/link ki zarurat nahi, full navigation chahiye */}
+            {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/api/clover/oauth/start">
               <ExternalLink className="mr-2 h-4 w-4" />
               {data.connected ? "Reconnect with Clover" : "Connect with Clover"}

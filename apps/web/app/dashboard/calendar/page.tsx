@@ -1,14 +1,12 @@
 import { cookies } from "next/headers";
-import dynamic from "next/dynamic";
 import { endOfMonth, startOfMonth } from "date-fns";
 
 import { Card, CardContent } from "@/components/ui/card";
 
+import { CalendarClientLazy as CalendarClient } from "./calendar-client-lazy";
 import { CalendarShell } from "./calendar-shell";
 import { fetchCalendarInitServer } from "./calendar-utils";
 import type { CalendarEvent } from "./types";
-
-const CalendarClient = dynamic(() => import("./calendar-client"), { ssr: false });
 
 const STATUS_LEGEND = [
   { status: "lead", label: "Lead", color: "#F59E0B" },
@@ -23,7 +21,7 @@ function internalApiOrigin(): string {
 }
 
 async function fetchInitialCalendar(): Promise<CalendarEvent[]> {
-  const cookieHeader = cookies()
+  const cookieHeader = (await cookies())
     .getAll()
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");

@@ -229,7 +229,7 @@ export function PackagesSection({
   >({});
   const inputRef = useRef<HTMLInputElement | null>(null);
   const lastEmittedRef = useRef<number>(guestCount);
-  const commitTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const commitTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const selectedPackage = selectedPackageId
     ? (packages.find((p) => p.id === selectedPackageId) ?? null)

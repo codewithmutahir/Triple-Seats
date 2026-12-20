@@ -21,7 +21,8 @@ vi.mock("../lib/queue/quote-send-queue", async (importOriginal) => {
 });
 
 vi.mock("bullmq", () => ({
-  Worker: vi.fn().mockImplementation((_name: string, processor: never) => {
+  // vitest 4: `new` ke saath vi.fn() ka implementation function keyword se hona chahiye
+  Worker: vi.fn().mockImplementation(function (_name: string, processor: never) {
     mocks.processor = processor;
     return {
       on: (event: string, fn: (...args: unknown[]) => unknown) => {

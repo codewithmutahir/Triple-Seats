@@ -10,8 +10,8 @@ function internalApiOrigin(): string {
 }
 
 /** Get the public-facing origin for API calls from the embed */
-function getPublicOrigin(): string {
-  const headersList = headers();
+async function getPublicOrigin(): Promise<string> {
+  const headersList = await headers();
   const host = headersList.get("host") ?? headersList.get("x-forwarded-host");
   const proto = headersList.get("x-forwarded-proto") ?? "https";
   if (host) return `${proto}://${host}`;
@@ -31,13 +31,14 @@ async function fetchCaterer(slug: string) {
   return data.caterer ?? null;
 }
 
+// Next 15: params aur searchParams Promise hain
 type PageProps = {
-  params: { slug: string };
-  searchParams: { accent?: string };
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ accent?: string }>;
 };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const slug = params.slug?.trim().toLowerCase();
+  const slug = (await params).slug?.trim().toLowerCase();
   if (!slug || !isPublicBookSlug(slug)) {
     return { title: "Request a Quote", robots: { index: false, follow: false } };
   }
@@ -51,19 +52,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function EmbedPage({ params, searchParams }: PageProps) {
-  const slug = params.slug?.trim().toLowerCase();
+  const slug = (await params).slug?.trim().toLowerCase();
   if (!slug || !isPublicBookSlug(slug)) notFound();
 
   const caterer = await fetchCaterer(slug);
   if (!caterer) notFound();
 
-  const accentColor = searchParams.accent?.startsWith("#")
-    ? searchParams.accent
-    : searchParams.accent
-      ? `#${searchParams.accent}`
+  const { accent } = await searchParams;
+  const accentColor = accent?.startsWith("#")
+    ? accent
+    : accent
+      ? `#${accent}`
       : "#1B2A4A";
 
-  const apiBaseUrl = getPublicOrigin();
+  const apiBaseUrl = await getPublicOrigin();
 
   return (
     <LeadIntakeFormEmbed

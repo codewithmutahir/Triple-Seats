@@ -5,7 +5,7 @@ export function useDebouncedCallback<T extends (...args: Parameters<T>) => void>
   delay: number
 ): T & { cancel: () => void } {
   const callbackRef = useRef(callback);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+  const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     callbackRef.current = callback;

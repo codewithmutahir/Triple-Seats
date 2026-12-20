@@ -19,8 +19,9 @@ function internalApiOrigin(): string {
  * This is the split-monorepo equivalent of `auth.api.getSession({ headers })` in a single-app setup.
  */
 export async function getServerAuthSession(): Promise<ServerAuthSession | null> {
-  const forwarded = headers().get("cookie")?.trim();
-  const fallback = cookies()
+  // Next 15: cookies() / headers() async hain
+  const forwarded = (await headers()).get("cookie")?.trim();
+  const fallback = (await cookies())
     .getAll()
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");

@@ -2,12 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const addMock = vi.fn();
 
+// vitest 4: `new` ke saath implementation `function` keyword se hona chahiye
 vi.mock("bullmq", () => ({
-  Queue: vi.fn().mockImplementation(() => ({ add: addMock, close: vi.fn() }))
+  Queue: vi.fn().mockImplementation(function () {
+    return { add: addMock, close: vi.fn() };
+  })
 }));
 
 vi.mock("ioredis", () => ({
-  Redis: vi.fn().mockImplementation(() => ({ disconnect: vi.fn() }))
+  Redis: vi.fn().mockImplementation(function () {
+    return { disconnect: vi.fn() };
+  })
 }));
 
 import { enqueueQuoteSend, isQueueEnabled, QUOTE_SEND_ATTEMPTS } from "./quote-send-queue";

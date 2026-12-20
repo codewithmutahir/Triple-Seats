@@ -205,7 +205,9 @@ function formatServiceLabel(quote: QuoteWithRelations): string {
   return formatEventServiceLabel(serviceType, orderMode);
 }
 
-export function buildKitchenSheetPdfDocument(input: KitchenSheetInput): React.ReactElement {
+export function buildKitchenSheetPdfDocument(
+  input: KitchenSheetInput
+): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const { quote, menuPreferences } = input;
   const guestCount = quote.event?.guestCountEstimate ?? 0;
   const packages = resolvePackageLineItems(quote);

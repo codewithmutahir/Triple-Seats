@@ -2,7 +2,7 @@
 
 import { Loader2, Mail } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,9 @@ function normalizeEmail(email: string | null | undefined) {
   return email?.trim().toLowerCase() ?? "";
 }
 
-export default function InviteAcceptPage({ params }: { params: { token: string } }) {
+// Next 15: params Promise hai, React 19 ka use() se unwrap karte hain
+export default function InviteAcceptPage({ params }: { params: Promise<{ token: string }> }) {
+  const inviteToken = use(params).token;
   const router = useRouter();
   const { data: session, isPending: sessionLoading, refetch } = useSession();
   const autoAcceptStarted = useRef(false);
@@ -71,7 +73,7 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
   useEffect(() => {
     void (async () => {
       try {
-        const data = await api.invite.get(params.token);
+        const data = await api.invite.get(inviteToken);
         setInvite({
           email: data.email,
           role: data.role,
@@ -99,7 +101,7 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
         setLoading(false);
       }
     })();
-  }, [params.token]);
+  }, [inviteToken]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -110,7 +112,7 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
   const acceptInvite = useCallback(async () => {
     setAccepting(true);
     try {
-      const res = await api.invite.accept(params.token);
+      const res = await api.invite.accept(inviteToken);
       router.push(res.redirect ?? redirectTarget);
       router.refresh();
     } catch (e) {
@@ -119,20 +121,20 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
     } finally {
       setAccepting(false);
     }
-  }, [params.token, redirectTarget, router]);
+  }, [inviteToken, redirectTarget, router]);
 
   const sendMagicLink = useCallback(async () => {
     setFormError(null);
     setMagicLinkSending(true);
     try {
-      await api.invite.sendMagicLink(params.token);
+      await api.invite.sendMagicLink(inviteToken);
       setMagicLinkSent(true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not send sign-in link.");
     } finally {
       setMagicLinkSending(false);
     }
-  }, [params.token]);
+  }, [inviteToken]);
 
   useEffect(() => {
     if (loading || sessionLoading || !invite) return;
@@ -168,7 +170,7 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
       await refetch();
       autoAcceptStarted.current = false;
       autoMagicSent.current = false;
-      await api.invite.sendMagicLink(params.token);
+      await api.invite.sendMagicLink(inviteToken);
       setMagicLinkSent(true);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : "Could not continue with this email.");
@@ -197,7 +199,7 @@ export default function InviteAcceptPage({ params }: { params: { token: string }
 
     setSubmitting(true);
     try {
-      const res = await api.invite.complete(params.token, {
+      const res = await api.invite.complete(inviteToken, {
         password,
         name: isSetupFlow ? name.trim() || undefined : undefined,
         acknowledgeLimitedAccess: requiresManualAccept ? true : undefined

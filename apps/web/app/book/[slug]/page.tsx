@@ -18,12 +18,13 @@ async function fetchCaterer(slug: string) {
   return data.caterer ?? null;
 }
 
+// Next 15: params Promise hai
 type PageProps = {
-  params: { slug: string };
+  params: Promise<{ slug: string }>;
 };
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const slug = params.slug?.trim().toLowerCase();
+  const slug = (await params).slug?.trim().toLowerCase();
   if (!slug || !isPublicBookSlug(slug)) {
     return { title: "Request a Quote" };
   }
@@ -41,7 +42,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function TenantBookPage({ params }: PageProps) {
-  const slug = params.slug?.trim().toLowerCase();
+  const slug = (await params).slug?.trim().toLowerCase();
   if (!slug || !isPublicBookSlug(slug)) notFound();
 
   const caterer = await fetchCaterer(slug);

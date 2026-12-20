@@ -400,7 +400,7 @@ function buildTermsSection(): React.ReactElement {
 export function buildCustomerQuotePdfDocument(
   quote: QuoteWithRelations,
   menuPreferences: PdfMenuPreference[] = []
-): React.ReactElement {
+): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const guestCount = quote.event?.guestCountEstimate ?? 0;
   const serviceType = resolveServiceType(quote);
   const isTrayFormat = serviceType === "order_by_tray";

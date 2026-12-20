@@ -99,7 +99,9 @@ function formatServiceLabel(quote: QuoteWithRelations): string {
   return formatEventServiceLabel(serviceType, orderMode);
 }
 
-export function buildLaborSheetPdfDocument(input: LaborSheetInput): React.ReactElement {
+export function buildLaborSheetPdfDocument(
+  input: LaborSheetInput
+): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const { quote } = input;
   const guestCount = quote.event?.guestCountEstimate ?? 0;
   const laborItems = quote.lineItems.filter(

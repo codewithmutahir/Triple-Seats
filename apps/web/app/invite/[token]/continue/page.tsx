@@ -2,7 +2,7 @@
 
 import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -16,7 +16,9 @@ function normalizeEmail(email: string | null | undefined) {
   return email?.trim().toLowerCase() ?? "";
 }
 
-export default function InviteContinuePage({ params }: { params: { token: string } }) {
+// Next 15: params Promise hai, React 19 ka use() se unwrap karte hain
+export default function InviteContinuePage({ params }: { params: Promise<{ token: string }> }) {
+  const inviteToken = use(params).token;
   const router = useRouter();
   const { data: session, isPending: sessionLoading, refetch } = useSession();
   const autoAcceptStarted = useRef(false);
@@ -48,7 +50,7 @@ export default function InviteContinuePage({ params }: { params: { token: string
   useEffect(() => {
     void (async () => {
       try {
-        const data = await api.invite.get(params.token);
+        const data = await api.invite.get(inviteToken);
         setInvite({
           email: data.email,
           role: data.role,
@@ -62,12 +64,12 @@ export default function InviteContinuePage({ params }: { params: { token: string
         setLoading(false);
       }
     })();
-  }, [params.token]);
+  }, [inviteToken]);
 
   const acceptInvite = useCallback(async () => {
     setAccepting(true);
     try {
-      const res = await api.invite.accept(params.token);
+      const res = await api.invite.accept(inviteToken);
       router.push(res.redirect ?? redirectTarget);
       router.refresh();
     } catch (e) {
@@ -76,7 +78,7 @@ export default function InviteContinuePage({ params }: { params: { token: string
     } finally {
       setAccepting(false);
     }
-  }, [params.token, redirectTarget, router]);
+  }, [inviteToken, redirectTarget, router]);
 
   useEffect(() => {
     if (loading || sessionLoading || !invite || !emailMatches) return;
@@ -112,7 +114,7 @@ export default function InviteContinuePage({ params }: { params: { token: string
               type="button"
               variant="outline"
               className="mt-4"
-              onClick={() => router.push(`/invite/${params.token}`)}
+              onClick={() => router.push(`/invite/${inviteToken}`)}
             >
               Back to invitation
             </Button>
@@ -136,7 +138,7 @@ export default function InviteContinuePage({ params }: { params: { token: string
             <Button
               type="button"
               className="w-full bg-[#1B2A4A] hover:bg-[#152238]"
-              onClick={() => router.push(`/invite/${params.token}`)}
+              onClick={() => router.push(`/invite/${inviteToken}`)}
             >
               Back to invitation
             </Button>
@@ -161,7 +163,7 @@ export default function InviteContinuePage({ params }: { params: { token: string
               onClick={async () => {
                 await signOut();
                 await refetch();
-                router.push(`/invite/${params.token}`);
+                router.push(`/invite/${inviteToken}`);
               }}
             >
               Continue as {invite.email}

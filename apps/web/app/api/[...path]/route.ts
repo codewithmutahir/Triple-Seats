@@ -21,10 +21,11 @@ function rewriteSetCookieForProxy(setCookie: string, requestHost: string | null)
   return parts.filter((p) => !p.toLowerCase().startsWith("domain=")).join("; ");
 }
 
-function buildCookieHeader(): string | undefined {
-  const fromHeaders = headers().get("cookie")?.trim();
+async function buildCookieHeader(): Promise<string | undefined> {
+  // Next 15: cookies() / headers() async hain
+  const fromHeaders = (await headers()).get("cookie")?.trim();
   if (fromHeaders) return fromHeaders;
-  const built = cookies()
+  const built = (await cookies())
     .getAll()
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
@@ -56,7 +57,7 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
     forwardHeaders.set("host", host);
   }
   forwardHeaders.set("x-forwarded-proto", req.nextUrl.protocol.replace(":", ""));
-  const cookieHeader = buildCookieHeader();
+  const cookieHeader = await buildCookieHeader();
   if (cookieHeader) forwardHeaders.set("cookie", cookieHeader);
 
   const init: RequestInit = {
@@ -150,10 +151,12 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
   });
 }
 
-type RouteContext = { params: { path: string[] } };
+// Next 15: route params Promise hain
+type RouteContext = { params: Promise<{ path: string[] }> };
 
 async function handle(req: NextRequest, ctx: RouteContext) {
-  return proxyRequest(req, ctx.params.path);
+  const { path } = await ctx.params;
+  return proxyRequest(req, path);
 }
 
 export const GET = handle;

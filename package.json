@@ -5,6 +5,13 @@
   "pnpm": {
     "onlyBuiltDependencies": ["@prisma/client", "@prisma/engines", "prisma", "esbuild"],
     "overrides": {
+      "@types/react": "19.3.4",
+      "@types/react-dom": "19.3.0",
+      "preact": "10.29.5",
+      "brace-expansion": "5.1.6",
+      "vite": "7.3.8",
+      "glob@>=13.0.0 <13.0.7": ">=13.0.7",
+      "minimatch@>=10.0.0 <11.0.8": ">=11.0.8",
       "samlify": ">=2.13.0",
       "node-forge": ">=1.4.4",
       "brace-expansion@>=1.0.0 <1.1.18": ">=1.1.18",
