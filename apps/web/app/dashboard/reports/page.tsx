@@ -116,6 +116,17 @@ function csvEscape(value: string | number | null | undefined) {
   return s;
 }
 
+function downloadCsv(rows: (string | number | null | undefined)[][], filename: string) {
+  const csv = rows.map((r) => r.map(csvEscape).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function trendLabel(growth: number) {
   if (growth > 0) return `+${growth}% vs last month`;
   if (growth < 0) return `${growth}% vs last month`;
@@ -213,6 +224,29 @@ export default function ReportsPage() {
     [typeChartData]
   );
 
+  function leadReportCsvRows() {
+    return (summary?.leadReports ?? []).map((row) => [
+      formatDisplayDate(row.bookingDate),
+      formatDisplayDate(row.eventDate),
+      row.status,
+      row.customerName,
+      row.displayEventId,
+      row.phone ?? "",
+      row.email ?? "",
+      row.eventTitle,
+      row.location,
+      row.eventType,
+      row.food,
+      row.labor,
+      row.delivery,
+      row.equipment,
+      row.serviceCharges,
+      row.discount,
+      row.tax,
+      row.revenue
+    ]);
+  }
+
   function exportCsv() {
     if (!summary) return;
     const rows = [
@@ -253,35 +287,72 @@ export default function ReportsPage() {
         "Tax",
         "Revenue"
       ],
-      ...(summary.leadReports ?? []).map((row) => [
-        formatDisplayDate(row.bookingDate),
-        formatDisplayDate(row.eventDate),
-        row.status,
-        row.customerName,
-        row.displayEventId,
-        row.phone ?? "",
-        row.email ?? "",
-        row.eventTitle,
-        row.location,
-        row.eventType,
-        row.food,
-        row.labor,
-        row.delivery,
-        row.equipment,
-        row.serviceCharges,
-        row.discount,
-        row.tax,
-        row.revenue
-      ])
+      ...leadReportCsvRows()
     ];
-    const csv = rows.map((r) => r.map(csvEscape).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `reports-${year}-${month}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(rows, `reports-${year}-${month}.csv`);
+  }
+
+  function exportEventTypeCsv() {
+    if (!summary) return;
+    downloadCsv(
+      [["Event Type", "Count"], ...Object.entries(summary.events.byType).map(([k, v]) => [k, v])],
+      `reports-event-type-${year}-${month}.csv`
+    );
+  }
+
+  function exportStatusCsv() {
+    if (!summary) return;
+    downloadCsv(
+      [["Status", "Count"], ...Object.entries(summary.events.byStatus).map(([k, v]) => [k, v])],
+      `reports-status-${year}-${month}.csv`
+    );
+  }
+
+  function exportLeadReportsCsv() {
+    if (!summary) return;
+    downloadCsv(
+      [
+        [
+          "Booking Date",
+          "Event Date",
+          "Status",
+          "Customer",
+          "Event ID",
+          "Phone",
+          "Email",
+          "Event",
+          "Location",
+          "Event Type",
+          "Food",
+          "Labor",
+          "Delivery",
+          "Equipment",
+          "Service Charges",
+          "Discount",
+          "Tax",
+          "Revenue"
+        ],
+        ...leadReportCsvRows()
+      ],
+      `reports-leads-${year}-${month}.csv`
+    );
+  }
+
+  function exportRecentActivityCsv() {
+    if (!summary) return;
+    downloadCsv(
+      [
+        ["Guest", "Event Type", "Date", "Revenue", "Status"],
+        ...recentActivity.map((row) => [
+          row.guestName,
+          row.eventType,
+          formatDisplayDate(row.eventDate),
+          row.revenue,
+          statusLabel(row.status)
+        ])
+      ],
+      `reports-bookings-${year}-${month}.csv`
+    );
   }
 
   return (
@@ -401,8 +472,12 @@ export default function ReportsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
             <CardTitle className="font-heading text-lg text-[#1B2A4A]">By Event Type</CardTitle>
+            <Button type="button" variant="outline" size="sm" onClick={exportEventTypeCsv} disabled={!summary}>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -417,8 +492,12 @@ export default function ReportsPage() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
             <CardTitle className="font-heading text-lg text-[#1B2A4A]">By Status</CardTitle>
+            <Button type="button" variant="outline" size="sm" onClick={exportStatusCsv} disabled={!summary}>
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -456,14 +535,20 @@ export default function ReportsPage() {
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-lg text-[#1B2A4A]">Reports per Lead</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Lead and quote breakdown for events in the selected month
-            {!loading && leadReports.length > 0 ? (
-              <span className="text-foreground/80"> · {leadReports.length} total</span>
-            ) : null}
-          </p>
+        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+          <div className="space-y-1.5">
+            <CardTitle className="font-heading text-lg text-[#1B2A4A]">Reports per Lead</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Lead and quote breakdown for events in the selected month
+              {!loading && leadReports.length > 0 ? (
+                <span className="text-foreground/80"> · {leadReports.length} total</span>
+              ) : null}
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={exportLeadReportsCsv} disabled={!summary}>
+            <Download className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {loading ? (
@@ -567,14 +652,20 @@ export default function ReportsPage() {
       </Card>
 
       <Card>
-        <CardHeader>
-          <CardTitle className="font-heading text-lg text-[#1B2A4A]">Recent Bookings</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            Confirmed and completed events this month
-            {!loading && recentActivity.length > 0 ? (
-              <span className="text-foreground/80"> · {recentActivity.length} total</span>
-            ) : null}
-          </p>
+        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+          <div className="space-y-1.5">
+            <CardTitle className="font-heading text-lg text-[#1B2A4A]">Recent Bookings</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Confirmed and completed events this month
+              {!loading && recentActivity.length > 0 ? (
+                <span className="text-foreground/80"> · {recentActivity.length} total</span>
+              ) : null}
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={exportRecentActivityCsv} disabled={!summary}>
+            <Download className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           {loading ? (

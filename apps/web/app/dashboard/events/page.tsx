@@ -63,6 +63,11 @@ import {
 import { formatEventTimeDisplay, formatEventTimeRange } from "@/lib/event-datetime";
 import { RefreshingBadge } from "@/components/refreshing-badge";
 import { ListPagination } from "@/components/dashboard/list-pagination";
+import { BulkDeleteBar } from "@/components/dashboard/bulk-delete-bar";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useBulkDeleteEvents } from "@/hooks/use-bulk-delete-events";
+import { useRowSelection } from "@/hooks/use-row-selection";
+import { useWriteAccess } from "@/hooks/use-write-access";
 import {
   filterAndPaginate,
   LIST_PAGE_SIZE
@@ -169,12 +174,31 @@ function EventsListSkeleton() {
   );
 }
 
-function EventListRowButton({ row }: { row: EventListRow }) {
+function EventListRowButton({
+  row,
+  showSelect,
+  selected,
+  onToggleSelect
+}: {
+  row: EventListRow;
+  showSelect: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
   const router = useRouter();
   const onHover = usePrefetchOnHover(row.id);
 
   return (
-    <TableRow onMouseEnter={onHover}>
+    <TableRow onMouseEnter={onHover} data-state={selected ? "selected" : undefined}>
+      {showSelect ? (
+        <TableCell className="w-10">
+          <Checkbox
+            aria-label={`Select ${row.guestName}`}
+            checked={selected}
+            onCheckedChange={onToggleSelect}
+          />
+        </TableCell>
+      ) : null}
       <TableCell className="font-medium">{row.guestName}</TableCell>
       <TableCell>
         {row.eventTypeLabel ?? formatEventType(row.eventType)}
@@ -230,9 +254,21 @@ function EventsListView() {
     [allEvents, status, page]
   );
 
+  const filteredIds = useMemo(
+    () =>
+      (status === "all" ? allEvents : allEvents.filter((event) => event.status === status)).map(
+        (event) => event.id
+      ),
+    [allEvents, status]
+  );
+  const selection = useRowSelection(filteredIds);
+  const bulkDelete = useBulkDeleteEvents();
+  const { allowed: canBulkDelete } = useWriteAccess("events:write");
+
   useEffect(() => {
     setPage(1);
-  }, [status]);
+    selection.clear();
+  }, [status, selection.clear]);
 
   const empty = !loading && data.total === 0;
 
@@ -305,10 +341,31 @@ function EventsListView() {
       ) : (
         <Card>
           <CardContent className="p-0">
+            {canBulkDelete ? (
+              <BulkDeleteBar
+                selectedCount={selection.selectedCount}
+                itemLabel="event"
+                onConfirm={() => {
+                  bulkDelete.mutate(selection.selectedIds);
+                  selection.clear();
+                }}
+                onClear={selection.clear}
+              />
+            ) : null}
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canBulkDelete ? (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Select all events"
+                          checked={selection.allChecked ? true : selection.someChecked ? "indeterminate" : false}
+                          onCheckedChange={selection.toggleAll}
+                          disabled={filteredIds.length === 0}
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Guest Name</TableHead>
                     <TableHead>Event</TableHead>
                     <TableHead>Type</TableHead>
@@ -324,7 +381,7 @@ function EventsListView() {
                   {loading && allEvents.length === 0
                     ? Array.from({ length: 6 }).map((_, i) => (
                         <TableRow key={i}>
-                          {Array.from({ length: 9 }).map((__, j) => (
+                          {Array.from({ length: canBulkDelete ? 10 : 9 }).map((__, j) => (
                             <TableCell key={j}>
                               <Skeleton className="h-8 w-full" />
                             </TableCell>
@@ -332,7 +389,13 @@ function EventsListView() {
                         </TableRow>
                       ))
                     : data.items.map((row) => (
-                        <EventListRowButton key={row.id} row={row} />
+                        <EventListRowButton
+                          key={row.id}
+                          row={row}
+                          showSelect={canBulkDelete}
+                          selected={selection.isSelected(row.id)}
+                          onToggleSelect={() => selection.toggle(row.id)}
+                        />
                       ))}
                 </TableBody>
               </Table>

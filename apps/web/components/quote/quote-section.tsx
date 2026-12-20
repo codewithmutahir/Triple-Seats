@@ -113,6 +113,7 @@ export function QuoteSection({
                 category={category}
                 existingItems={items}
                 catalogItems={catalogItems}
+                guestCount={guestCount}
                 onAdd={onAdd}
               />
             ) : null}

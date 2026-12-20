@@ -29,6 +29,7 @@ import {
   formatTierLabel,
   findTierById,
   getActiveTier,
+  resolveQuantityOnUpdate,
   tiersForCustomerType
 } from "@/lib/quote-totals";
 
@@ -980,6 +981,15 @@ export function useQuoteBuilderMutations(eventId: string | null) {
     const nextPatch = { ...patch };
     if (nextPatch.unitType && current.category === "equipment" && nextPatch.unitType === "per_head") {
       nextPatch.unitType = "per_piece";
+    }
+    // Same rule as server: per-head ki quantity hamesha 1 (guest count se total).
+    const resolvedQuantity = resolveQuantityOnUpdate(current, {
+      unitType: nextPatch.unitType,
+      category: current.category,
+      quantity: nextPatch.quantity
+    });
+    if (resolvedQuantity !== undefined) {
+      nextPatch.quantity = resolvedQuantity;
     }
 
     patchBuilder((old) => ({

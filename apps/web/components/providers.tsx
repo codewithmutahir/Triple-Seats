@@ -3,10 +3,11 @@
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Toaster } from "sonner";
 
+import { useSession } from "@/lib/auth-client";
 import { CATERPRO_EVENTS_CHANNEL, type CaterProEventMessage } from "@/lib/caterpro-events";
 import { initPostHog, posthog } from "@/lib/posthog";
 import { queryKeys } from "@/lib/query-keys";
@@ -71,6 +72,29 @@ function QueryRealtimeSync() {
   return null;
 }
 
+/**
+ * The QueryClient lives for the whole SPA lifetime. Sign-out/sign-in use client-side
+ * navigation, so without this guard the previous user's cached role (`team.me`) and
+ * dashboard data would be served to the next user until a hard refresh.
+ * Clears the entire cache whenever the authenticated user id changes.
+ */
+function SessionCacheGuard() {
+  const queryClient = useQueryClient();
+  const { data, isPending } = useSession();
+  const userId = data?.user?.id ?? null;
+  const lastUserId = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (isPending) return;
+    if (lastUserId.current !== undefined && lastUserId.current !== userId) {
+      queryClient.clear();
+    }
+    lastUserId.current = userId;
+  }, [isPending, userId, queryClient]);
+
+  return null;
+}
+
 function PostHogPageViews() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -92,6 +116,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <SessionCacheGuard />
       <QueryRealtimeSync />
       <Suspense fallback={null}>
         <PostHogPageViews />

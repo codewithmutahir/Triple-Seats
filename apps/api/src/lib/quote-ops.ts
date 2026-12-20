@@ -9,6 +9,11 @@ import {
   updatePackageTierOnQuote
 } from "./quote-package-mutations";
 import { parseItemCategory, parseQuoteUnit } from "./quote-serialize";
+import {
+  isGuestDrivenUnit,
+  normalizeLineQuantity,
+  resolveQuantityOnUpdate
+} from "./quote-totals";
 
 export type QuoteOp =
   | {
@@ -219,7 +224,9 @@ async function applyAddItemOp(
     await prisma.quoteLineItem.update({
       where: { id: existing.id },
       data: {
-        quantity: existing.quantity + Math.max(0, quantity),
+        quantity: isGuestDrivenUnit(unitType, category)
+          ? 1
+          : existing.quantity + Math.max(0, quantity),
         unitPrice: Math.max(0, op.unitPrice)
       }
     });
@@ -231,7 +238,7 @@ async function applyAddItemOp(
         menuItemId,
         category,
         name: trimmedName,
-        quantity: Math.max(0, quantity),
+        quantity: normalizeLineQuantity(unitType, quantity, category),
         unitPrice: Math.max(0, op.unitPrice),
         unitType,
         notes: op.notes?.trim() || null
@@ -292,6 +299,15 @@ async function applyUpdateItemOp(quoteId: string, op: Extract<QuoteOp, { type: "
       throw new QuoteOpError("Invalid category.", 400);
     }
     data.category = category;
+  }
+
+  const nextQuantity = resolveQuantityOnUpdate(existing, {
+    unitType: body.unitType,
+    category: body.category,
+    quantity: body.quantity
+  });
+  if (nextQuantity !== undefined) {
+    data.quantity = nextQuantity;
   }
 
   if (Object.keys(data).length === 0) return;

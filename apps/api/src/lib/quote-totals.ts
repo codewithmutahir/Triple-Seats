@@ -129,13 +129,49 @@ export function calculateQuoteTotals(
   return { subtotal, tax, grandTotal, deposit, balance };
 }
 
+/**
+ * Per-head food items guest count se khud calculate hote hain.
+ * Quantity yahan ignore hoti hai (hamesha 1 store hoti hai), taaki guest count x quantity double na ho.
+ */
+export function isGuestDrivenUnit(unitType: string, category?: string): boolean {
+  return unitType === "per_head" && category !== "equipment";
+}
+
+/** Quantity jo DB me store honi chahiye, given unit + category. */
+export function normalizeLineQuantity(
+  unitType: string,
+  quantity: number,
+  category?: string
+): number {
+  if (isGuestDrivenUnit(unitType, category)) return 1;
+  return Math.max(0, Number.isFinite(quantity) ? quantity : 1);
+}
+
+/**
+ * Update ke baad quantity kya honi chahiye.
+ * undefined = quantity na badle. Guest-driven rows hamesha 1; per-head se switch hone par bhi 1.
+ */
+export function resolveQuantityOnUpdate(
+  existing: { unitType: string; category?: string },
+  next: { unitType?: string; category?: string; quantity?: number }
+): number | undefined {
+  const nextUnit = next.unitType ?? existing.unitType;
+  const nextCategory = next.category ?? existing.category;
+  if (isGuestDrivenUnit(nextUnit, nextCategory)) return 1;
+  if (typeof next.quantity === "number" && Number.isFinite(next.quantity)) {
+    return Math.max(0, next.quantity);
+  }
+  if (isGuestDrivenUnit(existing.unitType, existing.category)) return 1;
+  return undefined;
+}
+
 export function lineItemTotal(item: QuoteLineItemLike, guestCount: number): number {
   let unitType = item.unitType;
   if (item.category === "equipment" && unitType === "per_head") {
     unitType = "per_piece";
   }
-  if (unitType === "per_head") {
-    return item.unitPrice * Math.max(0, guestCount) * item.quantity;
+  if (isGuestDrivenUnit(unitType, item.category)) {
+    return item.unitPrice * Math.max(0, guestCount);
   }
   if (unitType === "tiered_per_head") {
     return tieredPricePerHead(item) * Math.max(0, guestCount) * item.quantity;

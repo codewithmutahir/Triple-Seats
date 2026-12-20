@@ -3,6 +3,32 @@
 
 ---
 
+## Communication
+- Reply in Hinglish, short and point-to-point.
+- Simple words, no extra jargon.
+- Jab koi tool/pattern suggest karo, ek line mein "kyun" aur trade-off batao.
+
+## Safety (Hard Rules)
+- Bina permission ke file delete mat karo.
+- Production DB ko direct read/write mat karo.
+- Git: commit, push, reset, force, rebase sirf tab jab main bolun.
+- Project folder ke bahar kuch mat badlo.
+- Risky script ya network call se pehle poocho.
+- .env aur secrets kabhi print, commit ya log mat karo.
+
+## Working Style
+- Minimal change. Sirf wahi badlo jo manga gaya hai.
+- Naya code likhne se pehle existing code/pattern dekho aur follow karo.
+- Koi unrelated refactor mat karo. Zaroori laga to suggest karo, karo mat.
+- Pehle plan (2-3 lines), phir code.
+- Har change ke baad verify karo: build/lint/test chalao ya check karne ke steps batao.
+- Guess mat karo. Bug ho to pehle reproduce karo, phir fix.
+
+## Quality
+- Happy path ke saath error, empty aur loading states bhi handle karo.
+- Input validate karo. Security default ho (auth, sanitization).
+- Env-specific values config mein rakho, hardcode mat karo.
+
 ## 1. Project Identity
 
 | Field | Value |

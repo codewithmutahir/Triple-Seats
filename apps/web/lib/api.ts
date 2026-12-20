@@ -124,6 +124,11 @@ export const api = {
       return body.event;
     },
     stats: () => apiFetch<EventsStats>("/api/events/stats"),
+    bulkDelete: (ids: string[]) =>
+      apiFetch<{ deleted: number }>("/api/events/bulk-delete", {
+        method: "POST",
+        body: JSON.stringify({ ids })
+      }),
     update: (id: string, data: Record<string, unknown>) =>
       apiFetch<{ event: EventDetailPayload }>(`/api/events/${encodeURIComponent(id)}`, {
         method: "PATCH",

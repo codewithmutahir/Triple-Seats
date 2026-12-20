@@ -133,6 +133,7 @@ const styles = StyleSheet.create({
   colPrice: { width: "18%", textAlign: "right" },
   colTotal: { width: "18%", textAlign: "right" },
   colNameWide: { width: "55%" },
+  itemHint: { fontSize: 8, color: "#666666", marginTop: 2 },
   colTotalWide: { width: "45%", textAlign: "right" },
   totalsBox: {
     marginTop: 20,
@@ -256,7 +257,11 @@ function packageMenuLines(
 function qtyDisplay(item: PdfLineItem, guestCount: number): string {
   const unitType =
     item.category === "equipment" && item.unitType === "per_head" ? "per_piece" : item.unitType;
-  if (unitType === "per_head" || unitType === "tiered_per_head") {
+  if (unitType === "per_head") {
+    // guest-driven: quantity ignore (same as totals)
+    return String(Math.max(0, guestCount));
+  }
+  if (unitType === "tiered_per_head") {
     return String(Math.max(0, guestCount) * item.quantity);
   }
   return String(item.quantity);
@@ -330,6 +335,18 @@ function buildTrayLineItemRows(
   });
 }
 
+/** Chhota calculation line, e.g. "$45.00 × 34 guests" (same idea as on-screen row). */
+function lineCalcHint(item: PdfLineItem, guestCount: number): string {
+  const unitType =
+    item.category === "equipment" && item.unitType === "per_head" ? "per_piece" : item.unitType;
+  const price = formatUsd(item.unitPrice);
+  if (unitType === "per_head") return `${price} × ${guestCount} guests`;
+  if (unitType === "by_tray") return `${price} × ${item.quantity} tray${item.quantity === 1 ? "" : "s"}`;
+  if (unitType === "per_piece") return `${price} × ${item.quantity} pieces`;
+  if (unitType === "flat") return `Flat rate`;
+  return `${price} × ${item.quantity}`;
+}
+
 function buildFullServiceLineItemRows(
   itemsByCategory: Map<string, PdfLineItem[]>,
   guestCount: number
@@ -347,7 +364,16 @@ function buildFullServiceLineItemRows(
         React.createElement(
           View,
           { key: item.id, style: styles.tableRow },
-          React.createElement(Text, { style: styles.colNameWide }, item.name),
+          React.createElement(
+            View,
+            { style: styles.colNameWide },
+            React.createElement(Text, null, item.name),
+            React.createElement(
+              Text,
+              { style: styles.itemHint },
+              lineCalcHint(item, guestCount)
+            )
+          ),
           React.createElement(
             Text,
             { style: styles.colTotalWide },

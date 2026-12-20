@@ -23,6 +23,11 @@ import { formatCustomerType, formatEventType } from "@/lib/event-customer-types"
 import { formatEventTimeRange } from "@/lib/event-datetime";
 import { RefreshingBadge } from "@/components/refreshing-badge";
 import { ListPagination } from "@/components/dashboard/list-pagination";
+import { BulkDeleteBar } from "@/components/dashboard/bulk-delete-bar";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useBulkDeleteEvents } from "@/hooks/use-bulk-delete-events";
+import { useRowSelection } from "@/hooks/use-row-selection";
+import { useWriteAccess } from "@/hooks/use-write-access";
 import {
   filterBookingItems,
   LIST_PAGE_SIZE,
@@ -102,11 +107,30 @@ function yearOptions() {
   return years;
 }
 
-function BookingTableRow({ row }: { row: BookingRow }) {
+function BookingTableRow({
+  row,
+  showSelect,
+  selected,
+  onToggleSelect
+}: {
+  row: BookingRow;
+  showSelect: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
   const onHover = usePrefetchOnHover(row.eventId);
 
   return (
-    <TableRow onMouseEnter={onHover}>
+    <TableRow onMouseEnter={onHover} data-state={selected ? "selected" : undefined}>
+      {showSelect ? (
+        <TableCell className="w-10">
+          <Checkbox
+            aria-label={`Select ${row.guestName}`}
+            checked={selected}
+            onCheckedChange={onToggleSelect}
+          />
+        </TableCell>
+      ) : null}
       <TableCell>
         <div className="font-medium">{row.guestName}</div>
         {row.guestEmail ? (
@@ -236,9 +260,15 @@ export default function BookingsPage() {
     }
   }, [data.items.length, loading, error]);
 
+  const filteredIds = useMemo(() => filteredBookings.map((b) => b.eventId), [filteredBookings]);
+  const selection = useRowSelection(filteredIds);
+  const bulkDelete = useBulkDeleteEvents();
+  const { allowed: canBulkDelete } = useWriteAccess("events:write");
+
   useEffect(() => {
     setPage(1);
-  }, [status, searchDebounced, month, year]);
+    selection.clear();
+  }, [status, searchDebounced, month, year, selection.clear]);
 
   function exportCsv() {
     if (!data.items.length) return;
@@ -434,10 +464,31 @@ export default function BookingsPage() {
       ) : (
         <Card>
           <CardContent className="p-0">
+            {canBulkDelete ? (
+              <BulkDeleteBar
+                selectedCount={selection.selectedCount}
+                itemLabel="booking"
+                onConfirm={() => {
+                  bulkDelete.mutate(selection.selectedIds);
+                  selection.clear();
+                }}
+                onClear={selection.clear}
+              />
+            ) : null}
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canBulkDelete ? (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Select all bookings"
+                          checked={selection.allChecked ? true : selection.someChecked ? "indeterminate" : false}
+                          onCheckedChange={selection.toggleAll}
+                          disabled={filteredIds.length === 0}
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Guest</TableHead>
                     <TableHead className="hidden sm:table-cell">Event</TableHead>
                     <TableHead>Type</TableHead>
@@ -455,7 +506,7 @@ export default function BookingsPage() {
                   {loading && allBookings.length === 0
                     ? Array.from({ length: 6 }).map((_, i) => (
                         <TableRow key={i}>
-                          {Array.from({ length: 11 }).map((__, j) => (
+                          {Array.from({ length: canBulkDelete ? 12 : 11 }).map((__, j) => (
                             <TableCell key={j}>
                               <Skeleton className="h-8 w-full" />
                             </TableCell>
@@ -463,7 +514,13 @@ export default function BookingsPage() {
                         </TableRow>
                       ))
                     : data.items.map((row) => (
-                        <BookingTableRow key={row.eventId} row={row} />
+                        <BookingTableRow
+                          key={row.eventId}
+                          row={row}
+                          showSelect={canBulkDelete}
+                          selected={selection.isSelected(row.eventId)}
+                          onToggleSelect={() => selection.toggle(row.eventId)}
+                        />
                       ))}
                 </TableBody>
               </Table>

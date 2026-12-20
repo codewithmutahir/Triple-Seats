@@ -904,7 +904,12 @@ export function PackagesSection() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(e) => {
+                // Keep the dialog open so the spinner stays visible until the delete settles.
+                e.preventDefault();
+                handleDelete();
+              }}
+              loading={deletePackageMutation.isPending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Delete

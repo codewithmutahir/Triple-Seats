@@ -66,6 +66,7 @@ export function LoginClient() {
 
   async function onMagicLinkSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (magicLinkSending) return;
     setError(null);
     setFieldErrors({});
     const trimmed = email.trim();
@@ -95,6 +96,7 @@ export function LoginClient() {
 
   async function onCredentialsSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     setFieldErrors({});
 
@@ -131,6 +133,7 @@ export function LoginClient() {
 
   async function onTotpSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     const code = totpCode.trim();
     if (!/^\d{6}$/.test(code)) {
@@ -155,6 +158,7 @@ export function LoginClient() {
 
   async function onBackupSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setError(null);
     const code = backupCode.trim();
     if (!code) {
@@ -281,7 +285,7 @@ export function LoginClient() {
                     {error}
                   </p>
                 ) : null}
-                <Button type="submit" className="w-full" disabled={submitting}>
+                <Button type="submit" className="w-full" loading={submitting}>
                   {submitting ? "Signing in…" : "Sign in"}
                 </Button>
               </form>
@@ -305,7 +309,7 @@ export function LoginClient() {
                     type="submit"
                     variant="outline"
                     className="w-full"
-                    disabled={magicLinkSending}
+                    loading={magicLinkSending}
                   >
                     {magicLinkSending ? "Sending link…" : "Email me a sign-in link"}
                   </Button>
@@ -355,7 +359,7 @@ export function LoginClient() {
                     {error}
                   </p>
                 ) : null}
-                <Button type="submit" className="w-full" disabled={submitting}>
+                <Button type="submit" className="w-full" loading={submitting}>
                   {submitting ? "Verifying…" : "Verify and sign in"}
                 </Button>
                 <Button
@@ -410,7 +414,7 @@ export function LoginClient() {
                     {error}
                   </p>
                 ) : null}
-                <Button type="submit" className="w-full" disabled={submitting}>
+                <Button type="submit" className="w-full" loading={submitting}>
                   {submitting ? "Verifying…" : "Verify backup code"}
                 </Button>
                 <Button

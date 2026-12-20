@@ -1,5 +1,6 @@
 import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
+import { Loader2 } from "lucide-react";
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -34,19 +35,45 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Shows a spinner and blocks repeat clicks while an action is running. Keeps the button's size/colour (no opacity change). */
+  loading?: boolean;
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
-    const Comp = asChild ? Slot : "button";
+  ({ className, variant, size, asChild = false, loading = false, children, ...props }, ref) => {
     const resolvedChildren = asChild
       ? React.Children.toArray(children).find(React.isValidElement)
       : children;
 
+    // Slot (asChild) requires exactly one child, so it gets only that child — no spinner/extra nodes.
+    if (asChild) {
+      return (
+        <Slot className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>
+          {resolvedChildren}
+        </Slot>
+      );
+    }
+
+    const iconOnly = size === "icon";
+
     return (
-      <Comp className={cn(buttonVariants({ variant, size, className }))} ref={ref} {...props}>
-        {resolvedChildren}
-      </Comp>
+      <button
+        className={cn(
+          buttonVariants({ variant, size, className }),
+          loading && "pointer-events-none"
+        )}
+        ref={ref}
+        aria-busy={loading || undefined}
+        {...props}
+      >
+        {loading ? (
+          <Loader2
+            className={cn("h-4 w-4 shrink-0 animate-spin", !iconOnly && "mr-2")}
+            aria-hidden
+          />
+        ) : null}
+        {loading && iconOnly ? null : children}
+      </button>
     );
   }
 );

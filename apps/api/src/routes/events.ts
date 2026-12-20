@@ -25,9 +25,11 @@ import {
   saveMenuPreferences,
   syncMenuPreferencesForPackage
 } from "../lib/menu-preferences";
+import { AUDIT_ACTIONS, writeAuditLog } from "../lib/audit-log";
 import { getAuthorizedSession } from "../lib/authorized-session";
 import { handleRouteError } from "../lib/route-errors";
 import { timer } from "../lib/perf";
+import { bulkDeleteBodySchema, normalizeBulkDeleteIds } from "../lib/bulk-delete";
 
 const router = Router();
 
@@ -288,6 +290,49 @@ function serializeEvent(ev: LoadedEvent) {
     }))
   };
 }
+
+/** Authenticated: bulk delete events (leads / bookings / events share this table). Scoped to caterer. */
+router.post("/bulk-delete", async (req: Request, res: Response) => {
+  try {
+    const perf = timer("events:bulk-delete");
+    const { caterer, user } = await getAuthorizedSession(req, "events:write");
+    perf.step("session");
+
+    const parsed = bulkDeleteBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: "Invalid input" });
+    }
+    const ids = normalizeBulkDeleteIds(parsed.data.ids);
+
+    // Quotes, payments and menu preferences cascade via the schema.
+    const result = await prisma.event.deleteMany({
+      where: { catererId: caterer.id, id: { in: ids } }
+    });
+    perf.step("db:delete");
+
+    // Rows are already deleted, so an audit failure must not turn this into a 500.
+    try {
+      await writeAuditLog({
+        catererId: caterer.id,
+        actorId: user.id,
+        actorEmail: user.email,
+        action: AUDIT_ACTIONS.EVENT_BULK_DELETE,
+        entityType: "event",
+        summary: `Bulk deleted ${result.count} event(s)`,
+        metadata: { requested: ids.length, deleted: result.count }
+      });
+    } catch (auditErr) {
+      if (process.env.NODE_ENV !== "production") {
+        console.error("Bulk delete audit error:", auditErr);
+      }
+    }
+    perf.end();
+
+    return res.json({ deleted: result.count });
+  } catch (e) {
+    return handleRouteError(res, e, "Events");
+  }
+});
 
 router.patch("/:id", async (req: Request, res: Response) => {
   try {

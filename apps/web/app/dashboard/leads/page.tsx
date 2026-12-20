@@ -35,9 +35,14 @@ import { formatCustomerType, formatEventType } from "@/lib/event-customer-types"
 import { formatEventTimeRange } from "@/lib/event-datetime";
 import { RefreshingBadge } from "@/components/refreshing-badge";
 import { ListPagination } from "@/components/dashboard/list-pagination";
+import { BulkDeleteBar } from "@/components/dashboard/bulk-delete-bar";
+import { Checkbox } from "@/components/ui/checkbox";
 import { filterLeadsItems, LIST_PAGE_SIZE, paginateItems } from "@/lib/client-list-filter";
+import { useBulkDeleteEvents } from "@/hooks/use-bulk-delete-events";
 import { useCatererProfileQuery } from "@/hooks/use-dashboard-query";
 import { useLeadsQuery } from "@/hooks/use-list-queries";
+import { useRowSelection } from "@/hooks/use-row-selection";
+import { useWriteAccess } from "@/hooks/use-write-access";
 import { usePrefetchOnHover } from "@/hooks/use-prefetch";
 import type { LeadsListResponse } from "@/lib/stores/app-store";
 import { tenantUrls } from "@/lib/tenant-host";
@@ -193,9 +198,15 @@ export default function LeadsPage() {
     }
   }, [data.items.length, loading, error]);
 
+  const filteredIds = useMemo(() => filteredLeads.map((lead) => lead.id), [filteredLeads]);
+  const selection = useRowSelection(filteredIds);
+  const bulkDelete = useBulkDeleteEvents();
+  const { allowed: canBulkDelete } = useWriteAccess("events:write");
+
   useEffect(() => {
     setPage(1);
-  }, [status, searchDebounced, dateRange]);
+    selection.clear();
+  }, [status, searchDebounced, dateRange, selection.clear]);
 
   const dateLabel = useMemo(() => {
     if (!dateRange?.from) return "Event dates";
@@ -491,10 +502,31 @@ export default function LeadsPage() {
       ) : (
         <Card>
           <CardContent className="p-0 md:p-0">
+            {canBulkDelete ? (
+              <BulkDeleteBar
+                selectedCount={selection.selectedCount}
+                itemLabel="lead"
+                onConfirm={() => {
+                  bulkDelete.mutate(selection.selectedIds);
+                  selection.clear();
+                }}
+                onClear={selection.clear}
+              />
+            ) : null}
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
+                    {canBulkDelete ? (
+                      <TableHead className="w-10">
+                        <Checkbox
+                          aria-label="Select all leads"
+                          checked={selection.allChecked ? true : selection.someChecked ? "indeterminate" : false}
+                          onCheckedChange={selection.toggleAll}
+                          disabled={filteredIds.length === 0}
+                        />
+                      </TableHead>
+                    ) : null}
                     <TableHead>Guest</TableHead>
                     <TableHead className="hidden md:table-cell">Contact</TableHead>
                     <TableHead>Event</TableHead>
@@ -511,7 +543,7 @@ export default function LeadsPage() {
                   {loading && allLeads.length === 0
                     ? Array.from({ length: 6 }).map((_, i) => (
                         <TableRow key={i}>
-                          {Array.from({ length: 10 }).map((__, j) => (
+                          {Array.from({ length: canBulkDelete ? 11 : 10 }).map((__, j) => (
                             <TableCell key={j}>
                               <Skeleton className="h-8 w-full" />
                             </TableCell>
@@ -519,7 +551,13 @@ export default function LeadsPage() {
                         </TableRow>
                       ))
                     : data.items.map((row) => (
-                        <LeadTableRow key={row.id} row={row} />
+                        <LeadTableRow
+                          key={row.id}
+                          row={row}
+                          showSelect={canBulkDelete}
+                          selected={selection.isSelected(row.id)}
+                          onToggleSelect={() => selection.toggle(row.id)}
+                        />
                       ))}
                 </TableBody>
               </Table>
@@ -541,11 +579,30 @@ export default function LeadsPage() {
   );
 }
 
-function LeadTableRow({ row }: { row: LeadRow }) {
+function LeadTableRow({
+  row,
+  showSelect,
+  selected,
+  onToggleSelect
+}: {
+  row: LeadRow;
+  showSelect: boolean;
+  selected: boolean;
+  onToggleSelect: () => void;
+}) {
   const onHover = usePrefetchOnHover(row.id);
 
   return (
-    <TableRow onMouseEnter={onHover}>
+    <TableRow onMouseEnter={onHover} data-state={selected ? "selected" : undefined}>
+      {showSelect ? (
+        <TableCell className="w-10">
+          <Checkbox
+            aria-label={`Select ${row.guestName}`}
+            checked={selected}
+            onCheckedChange={onToggleSelect}
+          />
+        </TableCell>
+      ) : null}
       <TableCell>
         <div className="font-medium">{row.guestName}</div>
         {row.guestEmail ? (

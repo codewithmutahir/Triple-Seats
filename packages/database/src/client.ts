@@ -29,7 +29,7 @@ function createPrismaClient() {
         const emoji = ms > 1000 ? "🔴" : ms > 300 ? "🟡" : "🟢";
         console.log(`${emoji} [prisma] ${ms}ms — ${e.query.slice(0, 80)}...`);
       }
-    });
+    }); 
   }
 
   return client;

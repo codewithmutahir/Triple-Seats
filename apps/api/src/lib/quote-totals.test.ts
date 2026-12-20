@@ -1,6 +1,40 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateQuoteTotals, getActiveTier, lineItemTotal } from "./quote-totals";
+import {
+  calculateQuoteTotals,
+  getActiveTier,
+  isGuestDrivenUnit,
+  lineItemTotal,
+  normalizeLineQuantity,
+  resolveQuantityOnUpdate
+} from "./quote-totals";
+
+describe("api per-head guest-driven quantity", () => {
+  it("per_head food is guest-driven, equipment is not", () => {
+    expect(isGuestDrivenUnit("per_head", "food")).toBe(true);
+    expect(isGuestDrivenUnit("per_head", "equipment")).toBe(false);
+    expect(isGuestDrivenUnit("flat", "food")).toBe(false);
+  });
+
+  it("normalizes stored quantity", () => {
+    expect(normalizeLineQuantity("per_head", 34, "food")).toBe(1);
+    expect(normalizeLineQuantity("by_tray", 3, "food")).toBe(3);
+    expect(normalizeLineQuantity("flat", -1, "labor")).toBe(0);
+  });
+
+  it("total ignores legacy quantity on per_head rows", () => {
+    expect(lineItemTotal({ unitPrice: 45, quantity: 34, unitType: "per_head", category: "food" }, 34)).toBe(1530);
+    expect(lineItemTotal({ unitPrice: 45, quantity: 1, unitType: "per_head", category: "food" }, 0)).toBe(0);
+  });
+
+  it("resolves quantity on update (ops + REST share this)", () => {
+    expect(resolveQuantityOnUpdate({ unitType: "per_head", category: "food" }, { quantity: 9 })).toBe(1);
+    expect(resolveQuantityOnUpdate({ unitType: "flat", category: "food" }, { unitType: "per_head" })).toBe(1);
+    expect(resolveQuantityOnUpdate({ unitType: "per_head", category: "food" }, { unitType: "by_tray" })).toBe(1);
+    expect(resolveQuantityOnUpdate({ unitType: "flat", category: "food" }, { quantity: 2 })).toBe(2);
+    expect(resolveQuantityOnUpdate({ unitType: "flat", category: "food" }, { unitPrice: 5 })).toBeUndefined();
+  });
+});
 
 describe("api quote-totals", () => {
   it("matches web calculation for mixed units", () => {

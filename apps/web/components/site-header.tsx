@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { LayoutDashboard, LogOut, UtensilsCrossed } from "lucide-react";
+import { toast } from "sonner";
 
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -45,10 +46,19 @@ export function SiteHeader({ user: serverUser, className }: SiteHeaderProps) {
     [user?.name, user?.email]
   );
 
+  const [signingOut, setSigningOut] = useState(false);
+
   async function handleSignOut() {
-    await signOut();
-    router.push("/");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      router.push("/");
+      router.refresh();
+    } catch {
+      setSigningOut(false);
+      toast.error("Sign out failed. Please try again.");
+    }
   }
 
   return (
@@ -91,6 +101,7 @@ export function SiteHeader({ user: serverUser, className }: SiteHeaderProps) {
               className="text-white hover:bg-white/10 hover:text-white"
               aria-label="Sign out"
               onClick={handleSignOut}
+              loading={signingOut}
             >
               <LogOut className="h-4 w-4" />
             </Button>

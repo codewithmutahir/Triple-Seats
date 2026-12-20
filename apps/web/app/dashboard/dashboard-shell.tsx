@@ -15,8 +15,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useEffect, type ReactNode } from "react";
+import { useMemo, useEffect, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -364,6 +365,7 @@ export function DashboardShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: session, refetch } = useSession();
   const { role, catererName: sessionCatererName, isOwner, isReadOnly, isCalendarOnly } =
     usePermissions();
@@ -378,6 +380,7 @@ export function DashboardShell({
     (profile as SettingsProfile | undefined)?.name?.trim() ||
     null;
 
+  const [signingOut, setSigningOut] = useState(false);
   const pageTitle = TITLE_MAP[pathname] ?? "Dashboard";
   const user = session?.user ?? initialUser;
 
@@ -418,10 +421,18 @@ export function DashboardShell({
   }, [user]);
 
   async function handleSignOut() {
-    await signOut();
-    void refetch();
-    router.push("/login");
-    router.refresh();
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await signOut();
+      queryClient.clear();
+      void refetch();
+      router.push("/login");
+      router.refresh();
+    } catch {
+      setSigningOut(false);
+      toast.error("Sign out failed. Please try again.");
+    }
   }
 
   return (
@@ -464,8 +475,9 @@ export function DashboardShell({
             variant="outline"
             className="mt-3 w-full border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
             onClick={handleSignOut}
+            loading={signingOut}
           >
-            Sign out
+            {signingOut ? "Signing out…" : "Sign out"}
           </Button>
         </div>
       </aside>

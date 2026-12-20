@@ -22,7 +22,11 @@ import {
   type SearchableMenuItem
 } from "@/lib/menu-item-search";
 import { equipmentUnitFromCatalog } from "@/lib/quote-line-items";
-import { formatUsd } from "@/lib/quote-totals";
+import {
+  formatUsd,
+  isGuestDrivenUnit,
+  normalizeLineQuantity
+} from "@/lib/quote-totals";
 import { motion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { parseApiError } from "@/lib/user-facing-error";
@@ -40,6 +44,7 @@ type AddItemFormProps = {
   existingItems?: QuoteLineItem[];
   onAdd: (payload: AddItemPayload) => void;
   catalogItems?: MenuItem[];
+  guestCount?: number;
 };
 
 async function fetchMenuItems(category: ItemCategory): Promise<{ items: MenuItem[]; error?: string }> {
@@ -109,7 +114,8 @@ export function AddItemForm({
   category,
   existingItems = [],
   onAdd,
-  catalogItems
+  catalogItems,
+  guestCount = 0
 }: AddItemFormProps) {
   const [menuItems, setMenuItems] = useState<MenuItem[]>(catalogItems ?? []);
   const [catalogError, setCatalogError] = useState<string | null>(null);
@@ -234,7 +240,8 @@ export function AddItemForm({
   const handleAddToQuote = useCallback(async () => {
     const name = search.trim();
     const price = parseFloat(unitPrice);
-    const qty = parseFloat(quantity) || 1;
+    // Per-head ki quantity hamesha 1 (guest count se total banta hai).
+    const qty = normalizeLineQuantity(unitType, parseFloat(quantity) || 1, category);
     if (!name || !Number.isFinite(price)) return;
 
     const catalogId =
@@ -267,6 +274,8 @@ export function AddItemForm({
       await submitItem({ name, quantity: qty, unitPrice: price, unitType: resolvedUnit });
     }
   }, [search, unitPrice, quantity, unitType, selectedItem, category, submitItem]);
+
+  const guestDriven = isGuestDrivenUnit(unitType, category);
 
   const handleQuickAdd = useCallback(
     (item: SearchableMenuItem) => {
@@ -477,13 +486,19 @@ export function AddItemForm({
         <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3">
           <div>
             <Label>Quantity</Label>
-            <Input
-              type="number"
-              min={0}
-              step="any"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-            />
+            {guestDriven ? (
+              <p className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
+                {guestCount > 0 ? `× ${guestCount} guests (auto)` : "Auto — set guest count"}
+              </p>
+            ) : (
+              <Input
+                type="number"
+                min={0}
+                step="any"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+              />
+            )}
           </div>
           <div>
             <Label>Unit</Label>

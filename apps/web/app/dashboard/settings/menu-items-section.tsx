@@ -310,6 +310,7 @@ function CategorySection({
   onCreate,
   onUpdate,
   onDelete,
+  deletePending = false,
   canWrite = true
 }: {
   category: ItemCategory;
@@ -318,6 +319,7 @@ function CategorySection({
   onCreate: ReturnType<typeof useCreateMenuItemMutation>["mutateAsync"];
   onUpdate: ReturnType<typeof useUpdateMenuItemMutation>["mutateAsync"];
   onDelete: ReturnType<typeof useDeleteMenuItemMutation>["mutate"];
+  deletePending?: boolean;
   canWrite?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -431,7 +433,12 @@ function CategorySection({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={(e) => {
+                // Keep the dialog open so the spinner stays visible until the delete settles.
+                e.preventDefault();
+                handleDelete();
+              }}
+              loading={deletePending}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Delete
@@ -488,6 +495,7 @@ export function MenuItemsSection() {
             onCreate={createMenuItemMutation.mutateAsync}
             onUpdate={updateMenuItemMutation.mutateAsync}
             onDelete={deleteMenuItemMutation.mutate}
+            deletePending={deleteMenuItemMutation.isPending}
             canWrite={canWrite}
           />
         ))}

@@ -9,7 +9,8 @@
     "lint": "next lint",
     "typecheck": "pnpm --filter @tripeseats/auth build && tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@better-auth/infra": "^0.2.14",
@@ -63,6 +64,7 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@playwright/test": "1.48.0",
     "vitest": "^3.2.7"
   }
 }

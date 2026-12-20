@@ -8,13 +8,10 @@ export const passwordSchema = z
   .regex(/[A-Z]/, "Password must include an uppercase letter.")
   .regex(/[0-9]/, "Password must include a number.");
 
+export const emailSchema = z.email().transform((val) => val.toLowerCase())
+
 export const loginSchema = z.object({
-  email: z
-    .string()
-    .trim()
-    .min(1, "Email is required.")
-    .email("Enter a valid email address.")
-    .max(255, "Email is too long."),
+  email: emailSchema,
   password: z.string().min(1, "Password is required.")
 });
 
@@ -25,12 +22,7 @@ export const registerSchema = z
       .trim()
       .min(2, "Name must be at least 2 characters.")
       .max(100, "Name is too long."),
-    email: z
-      .string()
-      .trim()
-      .min(1, "Email is required.")
-      .email("Enter a valid email address.")
-      .max(255, "Email is too long."),
+    email: emailSchema,
     password: passwordSchema,
     confirmPassword: z.string().min(1, "Please confirm your password.")
   })
@@ -42,7 +34,7 @@ export const registerSchema = z
 /** Server-side sign-up body (no confirmPassword field). */
 export const signUpBodySchema = z.object({
   name: z.string().trim().min(2).max(100),
-  email: z.string().trim().email().max(255),
+  email: emailSchema,
   password: passwordSchema
 });
 

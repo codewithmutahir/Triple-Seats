@@ -5,7 +5,8 @@ export const AUDIT_ACTIONS = {
   TEAM_ROLE_CHANGE: "team.role_change",
   TEAM_REMOVE: "team.remove",
   TEAM_PROFILE_UPDATE: "team.profile_update",
-  TEAM_INVITE_ACCEPT: "team.invite_accept"
+  TEAM_INVITE_ACCEPT: "team.invite_accept",
+  EVENT_BULK_DELETE: "event.bulk_delete"
 } as const;
 
 type WriteAuditInput = {

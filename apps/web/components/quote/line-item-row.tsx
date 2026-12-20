@@ -14,7 +14,7 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { motion } from "@/lib/motion";
-import { formatUsd, lineItemTotal } from "@/lib/quote-totals";
+import { formatUsd, isGuestDrivenUnit, lineItemTotal } from "@/lib/quote-totals";
 import { cn } from "@/lib/utils";
 
 type LineItemRowProps = {
@@ -76,7 +76,9 @@ export function LineItemRow({ item, guestCount, category, onUpdate, onDelete, re
           ? `${formatUsd(item.unitPrice)} × ${item.quantity} pieces = ${formatUsd(total)}`
           : `${formatUsd(item.unitPrice)} × ${item.quantity} = ${formatUsd(total)}`;
 
-  const showQtyInput = !readOnly && (isEquipment || editingField === "quantity");
+  // Per-head food rows ki quantity guest count se aati hai, isliye edit nahi hoti.
+  const guestDriven = isGuestDrivenUnit(item.unitType, category);
+  const showQtyInput = !readOnly && !guestDriven && (isEquipment || editingField === "quantity");
   const showPriceInput = !readOnly && (isEquipment || editingField === "unitPrice");
   const isOptimistic = item.id.startsWith("temp_");
   const rowClass = cn(
@@ -103,7 +105,11 @@ export function LineItemRow({ item, guestCount, category, onUpdate, onDelete, re
 
         <div className="flex items-center gap-1 text-muted-foreground">
           <span className="text-xs">qty</span>
-          {showQtyInput ? (
+          {guestDriven ? (
+            <span className="px-1 text-xs tabular-nums" title="Guest count se auto">
+              × {guestCount} guests
+            </span>
+          ) : showQtyInput ? (
             <Input
               ref={qtyRef}
               type="number"

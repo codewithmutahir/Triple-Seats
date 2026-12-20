@@ -160,6 +160,10 @@ export function kitchenPortionLabel(
     return quantity === 1 ? "1 piece" : `${quantity} pieces`;
   }
 
+  // per_head food: guest count hi portions hai (quantity ignore, same as totals)
+  if (effectiveUnit === "per_head") {
+    return `${Math.max(0, guestCount)} portions`;
+  }
   const portions = Math.max(0, guestCount) * Math.max(1, quantity);
   return `${portions} portions`;
 }
