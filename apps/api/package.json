@@ -17,8 +17,8 @@
   "dependencies": {
     "@better-auth/infra": "^0.4.36",
     "@react-pdf/renderer": "^4.5.1",
-    "@sentry/node": "^10.63.0",
-    "@sentry/profiling-node": "^10.63.0",
+    "@sentry/node": "^10.78.2",
+    "@sentry/profiling-node": "^10.78.2",
     "@tripeseats/auth": "workspace:*",
     "@tripeseats/database": "workspace:*",
     "better-auth": "1.7.7",
@@ -41,6 +41,7 @@
     "@types/react": "^19.3.4",
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
-    "vitest": "^4.1.12"
+    "vite": "7.3.8",
+    "vitest": "^5.1.2"
   }
 }

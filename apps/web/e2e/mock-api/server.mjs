@@ -12,8 +12,49 @@ const state = {
   role: "owner",
   listDelayMs: 0,
   failNext: null, // "bulk-delete" -> next bulk-delete returns 500
-  deleteCalls: [] // record of ids sent to bulk-delete (for assertions)
+  deleteCalls: [], // record of ids sent to bulk-delete (for assertions)
+  leadPosts: [] // bodies POSTed to /api/leads (embed/intake form assertions)
 };
+
+// Clover settings: not connected, OAuth available (matches SettingsCloverConnection).
+const CLOVER_DISCONNECTED = {
+  connected: false,
+  configured: false,
+  source: "none",
+  oauthConnected: false,
+  oauthAvailable: true,
+  merchantId: null,
+  publicKey: null,
+  hasPrivateKey: false,
+  hasWebhookSecret: false,
+  privateKeyHint: null,
+  webhookSecretHint: null,
+  connectedAt: null,
+  webhookUrl: "https://e2e.test/api/webhooks/clover",
+  successUrl: "https://e2e.test/pay/success"
+};
+
+const PUBLIC_CATERER = { name: "E2E Catering", slug: "e2e-catering" };
+
+// One booking-like event in the current month, so the calendar has something to render.
+function calendarEvents() {
+  const now = new Date();
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 15, 12, 0, 0));
+  return [
+    {
+      id: "cal_evt_1",
+      title: "Wedding - Guest 001",
+      start: start.toISOString(),
+      status: "booked",
+      guestName: "Guest 001",
+      location: "Venue 1",
+      guestCount: 51,
+      color: "#10B981",
+      eventTitle: "Wedding",
+      hasQuote: true
+    }
+  ];
+}
 
 const STATUSES = ["lead", "discussion", "booked", "completed", "lost"];
 
@@ -48,6 +89,7 @@ function resetData({ count = 3, statuses } = {}) {
     makeEvent(i, statuses ? { status: statuses[i % statuses.length] } : {})
   );
   state.deleteCalls = [];
+  state.leadPosts = [];
   state.failNext = null;
 }
 
@@ -118,7 +160,8 @@ async function handle(req, res) {
     if (path === "/__test/state" && method === "GET") {
       return json(res, 200, {
         ids: state.events.map((e) => e.id),
-        deleteCalls: state.deleteCalls
+        deleteCalls: state.deleteCalls,
+        leadPosts: state.leadPosts
       });
     }
     return json(res, 404, { error: "unknown test route" });
@@ -147,6 +190,48 @@ async function handle(req, res) {
 
   if (path === "/api/leads" && method === "GET") {
     return json(res, 200, paginate(state.events, url));
+  }
+
+  if (path === "/api/leads" && method === "POST") {
+    const raw = await readBody(req);
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return json(res, 400, { error: "Invalid input" });
+    }
+    state.leadPosts.push(body);
+    return json(res, 201, { id: `lead_${state.leadPosts.length}`, status: "received" });
+  }
+
+  // Settings > Profile (SettingsProfile shape)
+  if (path === "/api/caterer" && method === "GET") {
+    return json(res, 200, {
+      caterer: {
+        id: CATERER_ID,
+        name: "E2E Caterer",
+        email: USER.email,
+        phone: "555-010-0100",
+        timezone: "America/New_York",
+        currencyCode: "USD",
+        websiteUrl: null,
+        slug: PUBLIC_CATERER.slug
+      }
+    });
+  }
+
+  if (path === "/api/caterer/clover" && method === "GET") {
+    return json(res, 200, { clover: CLOVER_DISCONNECTED });
+  }
+
+  if (path === "/api/calendar/init" && method === "GET") {
+    return json(res, 200, { events: calendarEvents() });
+  }
+
+  const catererMatch = path.match(/^\/api\/caterers\/([^/]+)$/);
+  if (catererMatch && method === "GET") {
+    if (catererMatch[1] !== PUBLIC_CATERER.slug) return json(res, 404, { error: "Not found" });
+    return json(res, 200, { caterer: PUBLIC_CATERER });
   }
 
   if (path === "/api/bookings" && method === "GET") {

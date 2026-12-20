@@ -6,7 +6,7 @@
     "dev": "node ./scripts/wait-for-api.mjs && next dev --turbo",
     "build": "pnpm --filter @tripeseats/auth build && next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint .",
     "typecheck": "pnpm --filter @tripeseats/auth build && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -64,7 +64,10 @@
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "1.55.1",
-    "vitest": "^4.1.12"
+    "eslint": "^9.39.5",
+    "vite": "7.3.8",
+    "vitest": "^5.1.2"
   }
 }

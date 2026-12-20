@@ -27,9 +27,14 @@ export async function failNextBulkDelete(): Promise<void> {
 export async function mockState(): Promise<{
   ids: string[];
   deleteCalls: string[][];
+  leadPosts: Record<string, unknown>[];
 }> {
   const res = await fetch(`${MOCK_API}/__test/state`);
-  return (await res.json()) as { ids: string[]; deleteCalls: string[][] };
+  return (await res.json()) as {
+    ids: string[];
+    deleteCalls: string[][];
+    leadPosts: Record<string, unknown>[];
+  };
 }
 
 /**
