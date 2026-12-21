@@ -8,6 +8,7 @@ export type ResetOptions = {
   statuses?: string[];
   role?: "owner" | "admin" | "manager" | "sales" | "ops" | "viewer" | "calendar_only";
   listDelayMs?: number;
+  opsDelayMs?: number;
 };
 
 export async function resetMock(opts: ResetOptions = {}): Promise<void> {
@@ -24,17 +25,17 @@ export async function failNextBulkDelete(): Promise<void> {
   if (!res.ok) throw new Error(`mock fail-next failed: ${res.status}`);
 }
 
-export async function mockState(): Promise<{
+export type MockState = {
   ids: string[];
   deleteCalls: string[][];
   leadPosts: Record<string, unknown>[];
-}> {
+  opsCalls: number[];
+  quoteLineItemNames: string[];
+};
+
+export async function mockState(): Promise<MockState> {
   const res = await fetch(`${MOCK_API}/__test/state`);
-  return (await res.json()) as {
-    ids: string[];
-    deleteCalls: string[][];
-    leadPosts: Record<string, unknown>[];
-  };
+  return (await res.json()) as MockState;
 }
 
 /**

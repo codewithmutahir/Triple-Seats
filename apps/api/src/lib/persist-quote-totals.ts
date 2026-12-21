@@ -2,6 +2,7 @@ import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 
 import { calculateQuoteTotals, formatTierLabel, getActiveTier } from "./quote-totals";
+import { type DbClient, withTx } from "./db-client";
 
 /**
  * Recalculate quote totals and rematch package line items to the tier
@@ -10,8 +11,8 @@ import { calculateQuoteTotals, formatTierLabel, getActiveTier } from "./quote-to
  * Previously only filled appliedTier when null — so a locked $0 / wrong-band
  * tier stayed forever after guest count changed (e.g. 200–250 @ $0 with 500 guests).
  */
-export async function persistQuoteTotals(quoteId: string) {
-  const quote = await prisma.quote.findUnique({
+export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma) {
+  const quote = await db.quote.findUnique({
     where: { id: quoteId },
     select: {
       id: true,
@@ -63,7 +64,7 @@ export async function persistQuoteTotals(quoteId: string) {
       ...new Set(packageLines.map((item) => item.packageId).filter(Boolean))
     ] as string[];
 
-    const packages = await prisma.cateringPackage.findMany({
+    const packages = await db.cateringPackage.findMany({
       where: { id: { in: packageIds }, catererId: quote.catererId },
       include: { tiers: { orderBy: { minGuests: "asc" } } }
     });
@@ -73,7 +74,8 @@ export async function persistQuoteTotals(quoteId: string) {
     }
   }
 
-  const lineItemUpdates: Prisma.PrismaPromise<unknown>[] = [];
+  // Collected as plain data and written inside one transaction below.
+  const lineItemUpdates: { id: string; data: Prisma.QuoteLineItemUpdateInput }[] = [];
   const lineItemsForTotals = quote.lineItems.map((item) => {
     if (item.unitType !== "tiered_per_head" || !item.packageId) {
       return item;
@@ -93,17 +95,15 @@ export async function persistQuoteTotals(quoteId: string) {
       item.appliedTierLabel !== label;
 
     if (needsUpdate) {
-      lineItemUpdates.push(
-        prisma.quoteLineItem.update({
-          where: { id: item.id },
-          data: {
-            unitPrice: price,
-            appliedTier: price,
-            appliedTierLabel: label,
-            notes: label
-          }
-        })
-      );
+      lineItemUpdates.push({
+        id: item.id,
+        data: {
+          unitPrice: price,
+          appliedTier: price,
+          appliedTierLabel: label,
+          notes: label
+        }
+      });
     }
 
     return {
@@ -120,15 +120,17 @@ export async function persistQuoteTotals(quoteId: string) {
     guestCount
   );
 
-  await prisma.$transaction([
-    ...lineItemUpdates,
-    prisma.quote.update({
+  await withTx(db, async (tx) => {
+    for (const update of lineItemUpdates) {
+      await tx.quoteLineItem.update({ where: { id: update.id }, data: update.data });
+    }
+    await tx.quote.update({
       where: { id: quoteId },
       data: { totalAmount: grandTotal }
-    })
-  ]);
+    });
+  });
 
-  const refreshed = await prisma.quote.findUnique({
+  const refreshed = await db.quote.findUnique({
     where: { id: quoteId },
     select: {
       id: true,

@@ -13,7 +13,12 @@ const state = {
   listDelayMs: 0,
   failNext: null, // "bulk-delete" -> next bulk-delete returns 500
   deleteCalls: [], // record of ids sent to bulk-delete (for assertions)
-  leadPosts: [] // bodies POSTed to /api/leads (embed/intake form assertions)
+  leadPosts: [], // bodies POSTed to /api/leads (embed/intake form assertions)
+  // Quote builder: one quote per event, keyed by eventId. Mirrors server revision rules.
+  quotes: {},
+  quoteIdempotency: {}, // `${quoteId}:${clientRequestId}` -> lineItemId
+  opsCalls: [], // size of each ops batch received, in order
+  opsDelayMs: 0 // simulated server latency for PATCH /ops
 };
 
 // Clover settings: not connected, OAuth available (matches SettingsCloverConnection).
@@ -93,6 +98,35 @@ function resetData({ count = 3, statuses } = {}) {
   state.failNext = null;
 }
 
+function ensureQuote(eventId) {
+  if (!state.quotes[eventId]) {
+    state.quotes[eventId] = {
+      id: `quote_${eventId}`,
+      eventId,
+      status: "draft",
+      revision: 0,
+      taxRate: 0.0875,
+      depositPct: 0.5,
+      totalAmount: 0,
+      notes: null,
+      dueDate: null,
+      lineItems: []
+    };
+  }
+  return state.quotes[eventId];
+}
+
+function findQuoteById(quoteId) {
+  return Object.values(state.quotes).find((q) => q.id === quoteId) ?? null;
+}
+
+function quoteView(quote) {
+  return {
+    ...quote,
+    lineItems: quote.lineItems.map((i) => ({ ...i }))
+  };
+}
+
 function json(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json" });
   res.end(JSON.stringify(body));
@@ -151,6 +185,10 @@ async function handle(req, res) {
       resetData(body);
       state.role = body.role ?? "owner";
       state.listDelayMs = body.listDelayMs ?? 0;
+      state.quotes = {};
+      state.quoteIdempotency = {};
+      state.opsCalls = [];
+      state.opsDelayMs = body.opsDelayMs ?? 0;
       return json(res, 200, { ok: true, count: state.events.length });
     }
     if (path === "/__test/fail-next" && method === "POST") {
@@ -161,7 +199,14 @@ async function handle(req, res) {
       return json(res, 200, {
         ids: state.events.map((e) => e.id),
         deleteCalls: state.deleteCalls,
-        leadPosts: state.leadPosts
+        leadPosts: state.leadPosts,
+        opsCalls: state.opsCalls,
+        quoteLineItemNames: Object.values(state.quotes).flatMap((q) =>
+          q.lineItems.map((i) => i.name)
+        ),
+        quoteRevisions: Object.fromEntries(
+          Object.values(state.quotes).map((q) => [q.id, q.revision])
+        )
       });
     }
     return json(res, 404, { error: "unknown test route" });
@@ -290,6 +335,79 @@ async function handle(req, res) {
   }
 
   // Any other GET the dashboard shell asks for: empty but valid.
+  // Feature flags. Real API advertises all three; the mock only implements quoteBuilder,
+  // so the other two stay off and the dashboard uses its legacy per-endpoint path.
+  if (path === "/api/meta" && method === "GET") {
+    return json(res, 200, { features: { dashboardAll: false, calendarInit: false, quoteBuilder: true } });
+  }
+
+  // ---- Quote builder (mirrors apps/api quote revision + idempotency rules) ----
+  const quoteMatch = path.match(/^\/api\/quotes\/builder\/([^/]+)$/);
+  if (quoteMatch && method === "GET") {
+    const eventId = decodeURIComponent(quoteMatch[1]);
+    const quote = ensureQuote(eventId);
+    return json(res, 200, {
+      quote: quoteView(quote),
+      packages: [],
+      menuItemsByCategory: {},
+      menuPreferences: [],
+      event: { id: eventId, customerType: "b2c", status: "lead", title: "E2E Event", guestCountEstimate: 50 }
+    });
+  }
+
+  const opsMatch = path.match(/^\/api\/quotes\/([^/]+)\/ops$/);
+  if (opsMatch && method === "PATCH") {
+    const quote = findQuoteById(decodeURIComponent(opsMatch[1]));
+    if (!quote) return json(res, 404, { error: "Quote not found." });
+
+    const body = JSON.parse((await readBody(req)) || "{}");
+    const ops = Array.isArray(body.ops) ? body.ops : [];
+    state.opsCalls.push(ops.length);
+    if (state.opsDelayMs > 0) await new Promise((r) => setTimeout(r, state.opsDelayMs));
+
+    if (typeof body.baseRevision === "number" && body.baseRevision !== quote.revision) {
+      return json(res, 409, {
+        error: "Quote was updated elsewhere. Reloading latest version.",
+        code: "REVISION_CONFLICT",
+        revision: quote.revision
+      });
+    }
+
+    for (const op of ops) {
+      if (op.type === "add_item") {
+        const key = `${quote.id}:${op.clientRequestId}`;
+        if (state.quoteIdempotency[key]) continue;
+        const id = `item_${quote.lineItems.length + 1}_${Math.random().toString(36).slice(2, 7)}`;
+        quote.lineItems.push({
+          id,
+          quoteId: quote.id,
+          category: op.category,
+          name: op.name,
+          quantity: op.quantity ?? 1,
+          unitPrice: op.unitPrice ?? 0,
+          unitType: op.unitType,
+          menuItemId: null,
+          packageId: null,
+          appliedTier: null,
+          appliedTierLabel: null,
+          notes: op.notes ?? null
+        });
+        state.quoteIdempotency[key] = id;
+      } else if (op.type === "remove_item") {
+        quote.lineItems = quote.lineItems.filter((i) => i.id !== op.itemId);
+      }
+    }
+
+    quote.totalAmount = quote.lineItems.reduce((s, i) => s + i.quantity * i.unitPrice, 0);
+    quote.revision += 1;
+    return json(res, 200, {
+      quote: quoteView(quote),
+      applied: ops.length,
+      revision: quote.revision,
+      guestCount: 50
+    });
+  }
+
   if (path.startsWith("/api/")) {
     return json(res, 200, {});
   }

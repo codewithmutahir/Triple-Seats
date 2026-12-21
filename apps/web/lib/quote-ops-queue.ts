@@ -4,7 +4,9 @@ import { quoteAnalytics } from "@/lib/quote-analytics";
 import { coalesceQuoteOps } from "@/lib/quote-ops-coalesce";
 import type { ApplyQuoteOpsResponse, QuoteOp } from "@/lib/quote-ops-types";
 
-const FLUSH_DEBOUNCE_MS = 300;
+// 0 = flush on next tick. Same-tick bursts still batch; ops queued while a
+// request is in flight are sent together right after it finishes (see finally()).
+const FLUSH_DEBOUNCE_MS = 0;
 const MAX_FLUSH_RETRIES = 3;
 const queues = new Map<string, QuoteOpsQueue>();
 

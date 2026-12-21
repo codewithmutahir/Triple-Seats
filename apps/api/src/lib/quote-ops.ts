@@ -1,6 +1,7 @@
 import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 
+import type { DbClient } from "./db-client";
 import { findIdempotentLineItemId, recordIdempotentLineItem } from "./quote-item-idempotency";
 import {
   addPackageToQuote,
@@ -192,9 +193,10 @@ export const parseQuoteLineOps = parseQuoteOps;
 async function applyAddItemOp(
   quoteId: string,
   catererId: string,
-  op: Extract<QuoteOp, { type: "add_item" }>
+  op: Extract<QuoteOp, { type: "add_item" }>,
+  db: DbClient
 ) {
-  const existingByKey = await findIdempotentLineItemId(quoteId, op.clientRequestId);
+  const existingByKey = await findIdempotentLineItemId(quoteId, op.clientRequestId, db);
   if (existingByKey) return;
 
   const category = parseItemCategory(op.category);
@@ -208,20 +210,20 @@ async function applyAddItemOp(
 
   let menuItemId: string | null = null;
   if (op.menuItemId) {
-    const menuItem = await prisma.menuItem.findFirst({
+    const menuItem = await db.menuItem.findFirst({
       where: { id: op.menuItemId, catererId }
     });
     if (menuItem) menuItemId = menuItem.id;
   }
 
   const trimmedName = op.name.trim();
-  const existing = await prisma.quoteLineItem.findFirst({
+  const existing = await db.quoteLineItem.findFirst({
     where: { quoteId, category, name: trimmedName, unitType }
   });
 
   let resultLineItemId: string;
   if (existing) {
-    await prisma.quoteLineItem.update({
+    await db.quoteLineItem.update({
       where: { id: existing.id },
       data: {
         quantity: isGuestDrivenUnit(unitType, category)
@@ -232,7 +234,7 @@ async function applyAddItemOp(
     });
     resultLineItemId = existing.id;
   } else {
-    const created = await prisma.quoteLineItem.create({
+    const created = await db.quoteLineItem.create({
       data: {
         quoteId,
         menuItemId,
@@ -247,19 +249,27 @@ async function applyAddItemOp(
     resultLineItemId = created.id;
   }
 
-  await recordIdempotentLineItem(quoteId, op.clientRequestId, resultLineItemId);
+  await recordIdempotentLineItem(quoteId, op.clientRequestId, resultLineItemId, db);
 }
 
-async function applyRemoveItemOp(quoteId: string, op: Extract<QuoteOp, { type: "remove_item" }>) {
-  const existing = await prisma.quoteLineItem.findFirst({
+async function applyRemoveItemOp(
+  quoteId: string,
+  op: Extract<QuoteOp, { type: "remove_item" }>,
+  db: DbClient
+) {
+  const existing = await db.quoteLineItem.findFirst({
     where: { id: op.itemId, quoteId }
   });
   if (!existing) return;
-  await prisma.quoteLineItem.delete({ where: { id: op.itemId } });
+  await db.quoteLineItem.delete({ where: { id: op.itemId } });
 }
 
-async function applyUpdateItemOp(quoteId: string, op: Extract<QuoteOp, { type: "update_item" }>) {
-  const existing = await prisma.quoteLineItem.findFirst({
+async function applyUpdateItemOp(
+  quoteId: string,
+  op: Extract<QuoteOp, { type: "update_item" }>,
+  db: DbClient
+) {
+  const existing = await db.quoteLineItem.findFirst({
     where: { id: op.itemId, quoteId }
   });
   // Idempotent: item may already be removed in an earlier op in this batch
@@ -312,38 +322,46 @@ async function applyUpdateItemOp(quoteId: string, op: Extract<QuoteOp, { type: "
 
   if (Object.keys(data).length === 0) return;
 
-  await prisma.quoteLineItem.update({ where: { id: op.itemId }, data });
+  await db.quoteLineItem.update({ where: { id: op.itemId }, data });
 }
 
 export async function applyQuoteOps(
   quoteId: string,
   catererId: string,
-  ops: QuoteOp[]
+  ops: QuoteOp[],
+  db: DbClient = prisma
 ): Promise<void> {
   const deferTotals = { deferTotals: true as const };
 
   for (const op of ops) {
     switch (op.type) {
       case "add_item":
-        await applyAddItemOp(quoteId, catererId, op);
+        await applyAddItemOp(quoteId, catererId, op, db);
         break;
       case "remove_item":
-        await applyRemoveItemOp(quoteId, op);
+        await applyRemoveItemOp(quoteId, op, db);
         break;
       case "update_item":
-        await applyUpdateItemOp(quoteId, op);
+        await applyUpdateItemOp(quoteId, op, db);
         break;
       case "set_guest_count":
-        await updateGuestCountOnly(quoteId, catererId, op.guestCount, deferTotals);
+        await updateGuestCountOnly(quoteId, catererId, op.guestCount, deferTotals, db);
         break;
       case "add_package":
-        await addPackageToQuote(quoteId, catererId, op.packageId, op.tierId ?? null, deferTotals);
+        await addPackageToQuote(
+          quoteId,
+          catererId,
+          op.packageId,
+          op.tierId ?? null,
+          deferTotals,
+          db
+        );
         break;
       case "remove_package":
-        await removePackageFromQuote(quoteId, catererId, deferTotals);
+        await removePackageFromQuote(quoteId, catererId, deferTotals, db);
         break;
       case "set_package_tier":
-        await updatePackageTierOnQuote(quoteId, catererId, op.tierId, deferTotals);
+        await updatePackageTierOnQuote(quoteId, catererId, op.tierId, deferTotals, db);
         break;
       default:
         throw new QuoteOpError("Unknown operation.", 400);

@@ -1,5 +1,7 @@
 import { prisma } from "@tripeseats/database";
 
+import type { DbClient } from "./db-client";
+
 type MenuItemCategory =
   | "appetizer"
   | "veg_gravy"
@@ -69,12 +71,13 @@ export async function syncMenuPreferencesForPackage(
   eventId: string,
   packageId: string,
   catererId: string,
-  pkgItems: { label: string; quantity: number }[]
+  pkgItems: { label: string; quantity: number }[],
+  db: DbClient = prisma
 ): Promise<void> {
   const newSlots = expandPackageSlotLabels(pkgItems);
   const newSlotSet = new Set(newSlots);
 
-  await prisma.menuPreference.deleteMany({
+  await db.menuPreference.deleteMany({
     where: {
       eventId,
       slotLabel: { notIn: [...newSlotSet] }
@@ -84,7 +87,7 @@ export async function syncMenuPreferencesForPackage(
   // Keep dish choices on overlapping slots, but bind them to the active package
   // so kitchen-sheet filters never mix packages.
   if (newSlots.length > 0) {
-    await prisma.menuPreference.updateMany({
+    await db.menuPreference.updateMany({
       where: { eventId, slotLabel: { in: newSlots } },
       data: { packageId }
     });
@@ -102,7 +105,7 @@ export async function syncMenuPreferencesForPackage(
 
   if (categoriesNeeded.length === 0) return;
 
-  const catalog = await prisma.menuItem.findMany({
+  const catalog = await db.menuItem.findMany({
     where: { catererId, category: { in: categoriesNeeded } },
     orderBy: [{ usageCount: "desc" }, { name: "asc" }],
     select: { category: true, name: true }
@@ -127,7 +130,7 @@ export async function syncMenuPreferencesForPackage(
 
   if (rows.length === 0) return;
 
-  await prisma.menuPreference.createMany({
+  await db.menuPreference.createMany({
     data: rows,
     skipDuplicates: true
   });
@@ -153,8 +156,11 @@ export async function loadMenuPreferencesForEvent(
 }
 
 /** Clear all kitchen-sheet menu selections for an event (e.g. package removed). */
-export async function clearMenuPreferencesForEvent(eventId: string): Promise<void> {
-  await prisma.menuPreference.deleteMany({ where: { eventId } });
+export async function clearMenuPreferencesForEvent(
+  eventId: string,
+  db: DbClient = prisma
+): Promise<void> {
+  await db.menuPreference.deleteMany({ where: { eventId } });
 }
 
 /**

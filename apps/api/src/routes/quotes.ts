@@ -36,11 +36,15 @@ import {
   parseQuoteItemIdempotencyKey,
   recordIdempotentLineItem
 } from "../lib/quote-item-idempotency";
-import { applyQuoteOps, parseQuoteOps, QuoteOpError } from "../lib/quote-ops";
+import { parseQuoteOps, QuoteOpError } from "../lib/quote-ops";
+import {
+  QuoteNotFoundError,
+  RevisionConflictError,
+  runQuoteOpsBatch
+} from "../lib/quote-ops-batch";
 import { persistQuoteTotals } from "../lib/persist-quote-totals";
 import {
   addPackageToQuote,
-  bumpQuoteRevision,
   loadQuoteForCaterer,
   removePackageFromQuote,
   updateGuestCountOnly,
@@ -731,6 +735,9 @@ router.post("/:id/items", async (req: Request, res: Response) => {
   }
 });
 
+const QUOTE_OPS_TX_TIMEOUT_MS = Number(process.env.QUOTE_OPS_TX_TIMEOUT_MS ?? 10_000);
+const QUOTE_OPS_TX_MAX_WAIT_MS = Number(process.env.QUOTE_OPS_TX_MAX_WAIT_MS ?? 5_000);
+
 router.patch("/:id/ops", async (req: Request, res: Response) => {
   try {
     const { caterer } = await getAuthorizedSession(req, "quotes:write");
@@ -741,41 +748,43 @@ router.patch("/:id/ops", async (req: Request, res: Response) => {
       return res.status(400).json({ error: "ops array is required." });
     }
 
-    const quote = await prisma.quote.findFirst({
-      where: { id: quoteId, catererId: caterer.id },
-      select: { id: true, revision: true }
-    });
-    if (!quote) {
-      return res.status(404).json({ error: "Quote not found." });
-    }
-
-    if (typeof body.baseRevision === "number" && Number.isFinite(body.baseRevision)) {
-      if (body.baseRevision !== quote.revision) {
-        return res.status(409).json({
-          error: "Quote was updated elsewhere. Reloading latest version.",
-          code: "REVISION_CONFLICT",
-          revision: quote.revision
-        });
-      }
-    }
-
     const ops = parseQuoteOps(body.ops);
-    await applyQuoteOps(quoteId, caterer.id, ops);
+    const baseRevision =
+      typeof body.baseRevision === "number" && Number.isFinite(body.baseRevision)
+        ? body.baseRevision
+        : null;
 
-    const updated = await persistQuoteTotals(quoteId);
-    if (!updated) {
-      return res.status(404).json({ error: "Quote not found." });
-    }
+    const perf = timer(`quote:ops:${quoteId}`);
 
-    const revision = await bumpQuoteRevision(quoteId);
+    // Single transaction + row lock + revision check (see lib/quote-ops-batch.ts).
+    const result = await runQuoteOpsBatch({
+      quoteId,
+      catererId: caterer.id,
+      ops,
+      baseRevision,
+      timeoutMs: QUOTE_OPS_TX_TIMEOUT_MS,
+      maxWaitMs: QUOTE_OPS_TX_MAX_WAIT_MS,
+      onStep: (step) => perf.step(step)
+    });
+    perf.end();
 
     return res.json({
-      quote: serializeQuoteTotalsPatch({ ...updated, revision }),
+      quote: serializeQuoteTotalsPatch({ ...result.updated, revision: result.revision }),
       applied: ops.length,
-      revision,
-      guestCount: updated.guestCount
+      revision: result.revision,
+      guestCount: result.updated.guestCount
     });
   } catch (e) {
+    if (e instanceof RevisionConflictError) {
+      return res.status(409).json({
+        error: e.message,
+        code: "REVISION_CONFLICT",
+        revision: e.serverRevision
+      });
+    }
+    if (e instanceof QuoteNotFoundError) {
+      return res.status(404).json({ error: "Quote not found." });
+    }
     if (e instanceof QuoteOpError) {
       return res.status(e.status).json({ error: e.message });
     }

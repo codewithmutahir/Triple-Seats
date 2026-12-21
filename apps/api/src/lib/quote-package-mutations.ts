@@ -1,4 +1,3 @@
-import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 
 import { calculateQuoteTotals, formatTierLabel, getActiveTier, tiersForCustomerType } from "./quote-totals";
@@ -8,9 +7,14 @@ import {
   syncMenuPreferencesForPackage
 } from "./menu-preferences";
 import { persistQuoteTotals } from "./persist-quote-totals";
+import { type DbClient, withTx } from "./db-client";
 
-export async function loadQuoteForCaterer(quoteId: string, catererId: string) {
-  return prisma.quote.findFirst({
+export async function loadQuoteForCaterer(
+  quoteId: string,
+  catererId: string,
+  db: DbClient = prisma
+) {
+  return db.quote.findFirst({
     where: { id: quoteId, catererId },
     include: quoteInclude
   });
@@ -21,9 +25,10 @@ export async function addPackageToQuote(
   catererId: string,
   packageId: string,
   tierId?: string | null,
-  options?: { deferTotals?: boolean }
+  options?: { deferTotals?: boolean },
+  db: DbClient = prisma
 ) {
-  const created = await prisma.$transaction(async (tx) => {
+  const created = await withTx(db, async (tx) => {
     const quote = await tx.quote.findFirst({
       where: { id: quoteId, catererId },
       include: {
@@ -81,7 +86,7 @@ export async function addPackageToQuote(
   });
 
   if (!options?.deferTotals) {
-    await persistQuoteTotals(quoteId);
+    await persistQuoteTotals(quoteId, db);
   }
 
   if (created.eventId) {
@@ -89,7 +94,8 @@ export async function addPackageToQuote(
       created.eventId,
       packageId,
       catererId,
-      created.pkgItems.map((item) => ({ label: item.label, quantity: item.quantity }))
+      created.pkgItems.map((item) => ({ label: item.label, quantity: item.quantity })),
+      db
     );
   }
 
@@ -104,23 +110,24 @@ export async function addPackageToQuote(
 export async function removePackageFromQuote(
   quoteId: string,
   catererId: string,
-  options?: { deferTotals?: boolean }
+  options?: { deferTotals?: boolean },
+  db: DbClient = prisma
 ) {
-  const quote = await loadQuoteForCaterer(quoteId, catererId);
+  const quote = await loadQuoteForCaterer(quoteId, catererId, db);
   if (!quote) return null;
 
-  await prisma.quoteLineItem.deleteMany({
+  await db.quoteLineItem.deleteMany({
     where: { quoteId, unitType: "tiered_per_head" }
   });
 
   // Kitchen sheet reads menu_preferences by eventId — clear so removed package
   // dishes cannot appear on the next PDF after the package is gone.
   if (quote.eventId) {
-    await clearMenuPreferencesForEvent(quote.eventId);
+    await clearMenuPreferencesForEvent(quote.eventId, db);
   }
 
   if (!options?.deferTotals) {
-    await persistQuoteTotals(quoteId);
+    await persistQuoteTotals(quoteId, db);
   }
   return { ok: true as const };
 }
@@ -129,9 +136,10 @@ export async function updateGuestCountOnly(
   quoteId: string,
   catererId: string,
   guestCount: number,
-  options?: { deferTotals?: boolean }
+  options?: { deferTotals?: boolean },
+  db: DbClient = prisma
 ) {
-  const quoteMeta = await prisma.quote.findFirst({
+  const quoteMeta = await db.quote.findFirst({
     where: { id: quoteId, catererId },
     select: {
       id: true,
@@ -142,7 +150,7 @@ export async function updateGuestCountOnly(
   });
   if (!quoteMeta?.eventId) return null;
 
-  await prisma.event.update({
+  await db.event.update({
     where: { id: quoteMeta.eventId },
     data: { guestCountEstimate: guestCount }
   });
@@ -151,7 +159,7 @@ export async function updateGuestCountOnly(
     return { guestCount };
   }
 
-  const full = await loadQuoteForCaterer(quoteId, catererId);
+  const full = await loadQuoteForCaterer(quoteId, catererId, db);
   if (!full) return null;
 
   const { grandTotal } = calculateQuoteTotals(
@@ -161,7 +169,7 @@ export async function updateGuestCountOnly(
     guestCount
   );
 
-  await prisma.quote.update({
+  await db.quote.update({
     where: { id: quoteId },
     data: { totalAmount: grandTotal }
   });
@@ -177,9 +185,10 @@ export async function updatePackageTierOnQuote(
   quoteId: string,
   catererId: string,
   tierId: string,
-  options?: { deferTotals?: boolean }
+  options?: { deferTotals?: boolean },
+  db: DbClient = prisma
 ) {
-  const quote = await loadQuoteForCaterer(quoteId, catererId);
+  const quote = await loadQuoteForCaterer(quoteId, catererId, db);
   if (!quote) return null;
 
   const packageLine = quote.lineItems.find((item) => item.unitType === "tiered_per_head");
@@ -187,7 +196,7 @@ export async function updatePackageTierOnQuote(
     throw Object.assign(new Error("No package on this quote."), { status: 400 });
   }
 
-  const pkg = await prisma.cateringPackage.findFirst({
+  const pkg = await db.cateringPackage.findFirst({
     where: { id: packageLine.packageId, catererId },
     include: { tiers: { orderBy: { minGuests: "asc" } } }
   });
@@ -200,7 +209,7 @@ export async function updatePackageTierOnQuote(
     throw Object.assign(new Error("Invalid pricing tier."), { status: 400 });
   }
 
-  await prisma.quoteLineItem.update({
+  await db.quoteLineItem.update({
     where: { id: packageLine.id },
     data: {
       unitPrice: tier.pricePerHead,
@@ -214,12 +223,12 @@ export async function updatePackageTierOnQuote(
     return quote;
   }
 
-  await persistQuoteTotals(quoteId);
-  return loadQuoteForCaterer(quoteId, catererId);
+  await persistQuoteTotals(quoteId, db);
+  return loadQuoteForCaterer(quoteId, catererId, db);
 }
 
-export async function bumpQuoteRevision(quoteId: string): Promise<number> {
-  const updated = await prisma.quote.update({
+export async function bumpQuoteRevision(quoteId: string, db: DbClient = prisma): Promise<number> {
+  const updated = await db.quote.update({
     where: { id: quoteId },
     data: { revision: { increment: 1 } },
     select: { revision: true }

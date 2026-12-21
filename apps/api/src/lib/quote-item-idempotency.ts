@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@tripeseats/database";
 import type { Request } from "express";
 
+import type { DbClient } from "./db-client";
+
 export function parseQuoteItemIdempotencyKey(
   req: Request,
   body?: { clientRequestId?: string }
@@ -21,9 +23,10 @@ export function parseQuoteItemIdempotencyKey(
 
 export async function findIdempotentLineItemId(
   quoteId: string,
-  clientRequestId: string
+  clientRequestId: string,
+  db: DbClient = prisma
 ): Promise<string | null> {
-  const rows = await prisma.$queryRaw<{ lineItemId: string }[]>`
+  const rows = await db.$queryRaw<{ lineItemId: string }[]>`
     SELECT "lineItemId"
     FROM "quote_item_idempotency"
     WHERE "quoteId" = ${quoteId} AND "clientRequestId" = ${clientRequestId}
@@ -35,9 +38,10 @@ export async function findIdempotentLineItemId(
 export async function recordIdempotentLineItem(
   quoteId: string,
   clientRequestId: string,
-  lineItemId: string
+  lineItemId: string,
+  db: DbClient = prisma
 ): Promise<void> {
-  await prisma.$executeRaw`
+  await db.$executeRaw`
     INSERT INTO "quote_item_idempotency" ("id", "quoteId", "clientRequestId", "lineItemId", "createdAt")
     VALUES (${randomUUID()}, ${quoteId}, ${clientRequestId}, ${lineItemId}, NOW())
     ON CONFLICT ("quoteId", "clientRequestId") DO NOTHING
