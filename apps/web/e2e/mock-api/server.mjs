@@ -7,9 +7,24 @@ const PORT = Number(process.env.E2E_MOCK_API_PORT ?? 4010);
 const CATERER_ID = "e2e_caterer";
 const USER = { id: "e2e_user", email: "owner@e2e.test", name: "E2E Owner" };
 
+/** Same 15 built-ins the API seeds (slug + label + order). */
+const MOCK_MENU_CATEGORIES = [
+  ["appetizer", "Appetizers"], ["veg_gravy", "Veg Gravy"], ["chicken_gravy", "Chicken Gravy"],
+  ["mutton_gravy", "Mutton Gravy"], ["rice_chicken", "Rice & Chicken"], ["rice_mutton", "Rice & Mutton"],
+  ["breads", "Breads"], ["side_items", "Side Items"], ["bbq", "BBQ"], ["dessert", "Desserts"],
+  ["beverages", "Beverages"], ["equipment", "Equipment"], ["delivery", "Delivery"],
+  ["labor", "Labor & Staffing"], ["other", "Other"]
+].map(([slug, label], i) => ({ id: `mc_${slug}`, slug, label, isBuiltIn: true, sortOrder: i + 1 }));
+
+function sortedCategories() {
+  return [...state.menuCategories].sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
 const state = {
   events: [],
   role: "owner",
+  menuCategories: MOCK_MENU_CATEGORIES.map((c) => ({ ...c })),
+  categoriesInUse: [], // slugs the mock refuses to delete (409), set via /__test/category-in-use
   listDelayMs: 0,
   failNext: null, // "bulk-delete" -> next bulk-delete returns 500
   deleteCalls: [], // record of ids sent to bulk-delete (for assertions)
@@ -96,6 +111,8 @@ function resetData({ count = 3, statuses } = {}) {
   state.deleteCalls = [];
   state.leadPosts = [];
   state.failNext = null;
+  state.menuCategories = MOCK_MENU_CATEGORIES.map((c) => ({ ...c }));
+  state.categoriesInUse = [];
 }
 
 function ensureQuote(eventId) {
@@ -190,6 +207,11 @@ async function handle(req, res) {
       state.opsCalls = [];
       state.opsDelayMs = body.opsDelayMs ?? 0;
       return json(res, 200, { ok: true, count: state.events.length });
+    }
+    if (path === "/__test/category-in-use" && method === "POST") {
+      const body = JSON.parse((await readBody(req)) || "{}");
+      state.categoriesInUse.push(String(body.slug));
+      return json(res, 200, { ok: true });
     }
     if (path === "/__test/fail-next" && method === "POST") {
       state.failNext = "bulk-delete";
@@ -341,6 +363,53 @@ async function handle(req, res) {
     return json(res, 200, { features: { dashboardAll: false, calendarInit: false, quoteBuilder: true } });
   }
 
+  // ---- Menu categories (mirrors apps/api routes/menu-categories.ts) ----
+  if (path === "/api/menu-categories" && method === "GET") {
+    return json(res, 200, { categories: sortedCategories() });
+  }
+  if (path === "/api/menu-categories" && method === "POST") {
+    const body = JSON.parse((await readBody(req)) || "{}");
+    const label = String(body.label ?? "").trim();
+    if (!label) return json(res, 400, { error: "Category name is required" });
+    const slug = label.toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!slug) return json(res, 400, { error: "Category name needs at least one letter or number." });
+    if (state.menuCategories.some((c) => c.slug === slug)) {
+      return json(res, 409, { error: "A category with this name already exists." });
+    }
+    const sortOrder = Math.max(0, ...state.menuCategories.map((c) => c.sortOrder)) + 1;
+    const category = { id: `mc_${slug}`, slug, label, isBuiltIn: false, sortOrder };
+    state.menuCategories.push(category);
+    return json(res, 201, { category });
+  }
+  const categoryMatch = path.match(/^\/api\/menu-categories\/([^/]+)$/);
+  if (categoryMatch && method === "PATCH") {
+    const id = decodeURIComponent(categoryMatch[1]);
+    const body = JSON.parse((await readBody(req)) || "{}");
+    const label = String(body.label ?? "").trim();
+    const category = state.menuCategories.find((c) => c.id === id);
+    if (!category) return json(res, 404, { error: "Category not found." });
+    if (!label) return json(res, 400, { error: "Category name is required" });
+    category.label = label; // slug stays: items reference it
+    return json(res, 200, { category });
+  }
+  if (categoryMatch && method === "DELETE") {
+    const id = decodeURIComponent(categoryMatch[1]);
+    const category = state.menuCategories.find((c) => c.id === id);
+    if (!category) return json(res, 404, { error: "Category not found." });
+    if (state.categoriesInUse.includes(category.slug)) {
+      return json(res, 409, {
+        error: "This category is in use by menu items or quotes. Move or remove those first.",
+        code: "CATEGORY_IN_USE"
+      });
+    }
+    state.menuCategories = state.menuCategories.filter((c) => c.id !== id);
+    return json(res, 200, { ok: true });
+  }
+  // Settings menu list: no items in the mock, so every category is empty.
+  if (path === "/api/menu-items/all" && method === "GET") {
+    return json(res, 200, {});
+  }
+
   // ---- Quote builder (mirrors apps/api quote revision + idempotency rules) ----
   const quoteMatch = path.match(/^\/api\/quotes\/builder\/([^/]+)$/);
   if (quoteMatch && method === "GET") {
@@ -350,6 +419,7 @@ async function handle(req, res) {
       quote: quoteView(quote),
       packages: [],
       menuItemsByCategory: {},
+      menuCategories: sortedCategories(),
       menuPreferences: [],
       event: { id: eventId, customerType: "b2c", status: "lead", title: "E2E Event", guestCountEstimate: 50 }
     });

@@ -1,4 +1,4 @@
-import { prisma } from "@tripeseats/database";
+import { Prisma, prisma } from "@tripeseats/database";
 import { Router, type Request, type Response } from "express";
 
 import { parseItemCategory, parseQuoteUnit } from "../lib/quote-serialize";
@@ -6,6 +6,8 @@ import { ensureDefaultItemsForCategory } from "../lib/seed-menu-items";
 import { getAuthorizedSession, getSessionWithAnyPermission } from "../lib/authorized-session";
 import { handleRouteError } from "../lib/route-errors";
 import { timer } from "../lib/perf";
+import { parseConsumptionBands } from "../lib/consumption-bands";
+import { categoryExistsForCaterer } from "../lib/menu-categories";
 
 const router = Router();
 
@@ -24,8 +26,10 @@ function serializeMenuItem(item: {
   defaultUnit: string;
   usageCount: number;
   isDefault: boolean;
+  consumptionBands?: unknown;
 }) {
   return {
+    consumptionBands: parseConsumptionBands(item.consumptionBands),
     id: item.id,
     catererId: item.catererId,
     category: item.category,
@@ -124,7 +128,7 @@ router.post("/", async (req: Request, res: Response) => {
     };
 
     const category = parseItemCategory(body.category);
-    if (!category) {
+    if (!category || !(await categoryExistsForCaterer(caterer.id, category))) {
       return res.status(400).json({ error: "Invalid category." });
     }
     if (!body.name?.trim()) {
@@ -191,6 +195,7 @@ router.put("/:id", async (req: Request, res: Response) => {
       defaultPrice?: number | null;
       defaultUnit?: string;
       category?: string;
+      consumptionBands?: unknown;
     };
 
     const existing = await prisma.menuItem.findFirst({
@@ -204,7 +209,22 @@ router.put("/:id", async (req: Request, res: Response) => {
       name?: string;
       defaultPrice?: number | null;
       defaultUnit?: "per_head" | "by_tray" | "flat" | "per_piece" | "tiered_per_head";
+      consumptionBands?: Prisma.InputJsonValue | typeof Prisma.DbNull;
     } = {};
+
+    if (body.consumptionBands !== undefined) {
+      if (body.consumptionBands === null) {
+        updateData.consumptionBands = Prisma.DbNull;
+      } else {
+        const parsed = parseConsumptionBands(body.consumptionBands);
+        if (!parsed) {
+          return res
+            .status(400)
+            .json({ error: "consumptionBands needs positive quantities for 200-500 guest bands." });
+        }
+        updateData.consumptionBands = parsed;
+      }
+    }
 
     if (body.name !== undefined) {
       const name = body.name?.trim();

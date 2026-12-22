@@ -1,6 +1,6 @@
 export { connectDB, disconnectDB, prisma } from "./client";
+export { Prisma } from "@prisma/client";
 export type {
-  Prisma,
   TeamRole,
   InviteStatus,
   CalendarShowAs,

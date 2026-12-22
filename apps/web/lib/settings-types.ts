@@ -60,22 +60,8 @@ export type SettingsCloverConnection = {
   cancelUrl: string;
 };
 
-export type SettingsItemCategory =
-  | "appetizer"
-  | "veg_gravy"
-  | "chicken_gravy"
-  | "mutton_gravy"
-  | "rice_chicken"
-  | "rice_mutton"
-  | "breads"
-  | "side_items"
-  | "bbq"
-  | "dessert"
-  | "beverages"
-  | "equipment"
-  | "delivery"
-  | "labor"
-  | "other";
+/** Category slug (built-in or caterer-defined). */
+export type SettingsItemCategory = string;
 
 export type SettingsMenuItem = {
   id: string;
@@ -86,6 +72,8 @@ export type SettingsMenuItem = {
   defaultUnit: "per_head" | "by_tray" | "flat" | "per_piece";
   usageCount: number;
   isDefault: boolean;
+  /** Sheet band qtys (keyed by band start); null when not set. */
+  consumptionBands?: Record<string, number> | null;
 };
 
 export type SettingsMenuItemsByCategory = Record<SettingsItemCategory, SettingsMenuItem[]>;

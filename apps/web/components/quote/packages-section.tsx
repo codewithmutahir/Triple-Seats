@@ -16,7 +16,6 @@ import {
   formatTierRange,
   formatUsd,
   findTierByPricePerHead,
-  getActiveTier,
   lineItemTotal,
   tiersEqual,
   tiersForCustomerType
@@ -235,13 +234,12 @@ export function PackagesSection({
     ? (packages.find((p) => p.id === selectedPackageId) ?? null)
     : null;
 
-  // Prefer tier that matches current guest count — not price lookup, which
-  // maps $0 onto the first $0 band even when guests are outside that range.
+  // Show the tier the user saved on the line item — never re-pick it from guest count.
   const selectedPackageTier =
     selectedPackage && packageLineItem?.packageId === selectedPackage.id
-      ? (getActiveTier(
+      ? (findTierByPricePerHead(
           selectedPackage.tiers,
-          previewGuestCount || guestCount,
+          packageLineItem.appliedTier ?? packageLineItem.unitPrice,
           customerType
         ) as PackagePriceTier | null)
       : null;

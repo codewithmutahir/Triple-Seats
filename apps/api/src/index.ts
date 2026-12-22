@@ -37,6 +37,7 @@ import { dashboardRouter } from "./routes/dashboard";
 import { eventsRouter } from "./routes/events";
 import { leadsRouter } from "./routes/leads";
 import { messagesRouter } from "./routes/messages";
+import { menuCategoriesRouter } from "./routes/menu-categories";
 import { menuItemsRouter } from "./routes/menu-items";
 import { packagesRouter } from "./routes/packages";
 import { paymentsRouter } from "./routes/payments";
@@ -207,6 +208,7 @@ function createApp() {
   app.use("/api/events", eventsRouter);
   app.use("/api/leads", leadsRouter);
   app.use("/api/messages", messagesRouter);
+  app.use("/api/menu-categories", menuCategoriesRouter);
   app.use("/api/menu-items", menuItemsRouter);
   app.use("/api/packages", packagesRouter);
   app.use("/api/payments", paymentsRouter);

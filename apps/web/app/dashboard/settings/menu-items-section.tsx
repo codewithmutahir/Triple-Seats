@@ -41,6 +41,13 @@ import {
 } from "@/hooks/use-settings-queries";
 import { usePermissions } from "@/hooks/use-permissions";
 import {
+  useCreateMenuCategoryMutation,
+  useDeleteMenuCategoryMutation,
+  useMenuCategoriesQuery,
+  useRenameMenuCategoryMutation
+} from "@/hooks/use-menu-categories";
+import { handleMutationError } from "@/lib/mutation-guard";
+import {
   EMPTY_MENU_ITEMS_BY_CATEGORY,
   type SettingsItemCategory,
   type SettingsMenuItem
@@ -50,23 +57,6 @@ type ItemCategory = SettingsItemCategory;
 type MenuItem = SettingsMenuItem;
 type QuoteUnit = MenuItem["defaultUnit"];
 
-const CATEGORIES: { value: ItemCategory; label: string }[] = [
-  { value: "appetizer", label: "Appetizers" },
-  { value: "veg_gravy", label: "Veg Gravy" },
-  { value: "chicken_gravy", label: "Chicken Gravy" },
-  { value: "mutton_gravy", label: "Mutton Gravy" },
-  { value: "rice_chicken", label: "Rice & Chicken" },
-  { value: "rice_mutton", label: "Rice & Mutton" },
-  { value: "breads", label: "Breads" },
-  { value: "side_items", label: "Side Items" },
-  { value: "bbq", label: "BBQ" },
-  { value: "dessert", label: "Desserts" },
-  { value: "beverages", label: "Beverages" },
-  { value: "equipment", label: "Equipment" },
-  { value: "delivery", label: "Delivery" },
-  { value: "labor", label: "Labor & Staffing" },
-  { value: "other", label: "Other" }
-];
 
 const UNITS: { value: QuoteUnit; label: string }[] = [
   { value: "per_head", label: "Per Head" },
@@ -85,7 +75,33 @@ type ItemFormData = {
   defaultPrice: string;
   defaultUnit: QuoteUnit;
   category: ItemCategory;
+  /** Tray qty per guest band, keyed by band start. Empty string = not set. */
+  bands: Record<string, string>;
 };
+
+/** Sheet guest bands (200-250 … 451-500), keyed by band start. */
+const CONSUMPTION_BANDS = [
+  { key: "200", label: "200-250" },
+  { key: "251", label: "251-300" },
+  { key: "301", label: "301-350" },
+  { key: "351", label: "351-400" },
+  { key: "401", label: "401-450" },
+  { key: "451", label: "451-500" }
+] as const;
+
+function emptyBandInputs(): Record<string, string> {
+  return Object.fromEntries(CONSUMPTION_BANDS.map((b) => [b.key, ""]));
+}
+
+/** Build the API payload: only positive numbers; all empty → null (clears the bands). */
+function bandsPayload(bands: Record<string, string>): Record<string, number> | null {
+  const out: Record<string, number> = {};
+  for (const { key } of CONSUMPTION_BANDS) {
+    const n = parseFloat(bands[key] ?? "");
+    if (Number.isFinite(n) && n > 0) out[key] = n;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 function ItemFormDialog({
   open,
@@ -100,22 +116,30 @@ function ItemFormDialog({
   category: ItemCategory;
   onSave: (data: ItemFormData, id: string | null) => Promise<void>;
 }) {
+  const { data: categories = [] } = useMenuCategoriesQuery();
   const [form, setForm] = useState<ItemFormData>({
     name: "",
     defaultPrice: "",
     defaultUnit: "per_head",
     category,
+    bands: emptyBandInputs(),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (editingItem) {
+      const bands = emptyBandInputs();
+      for (const { key } of CONSUMPTION_BANDS) {
+        const saved = editingItem.consumptionBands?.[key];
+        if (typeof saved === "number") bands[key] = String(saved);
+      }
       setForm({
         name: editingItem.name,
         defaultPrice: editingItem.defaultPrice?.toString() ?? "",
         defaultUnit: editingItem.defaultUnit,
         category: editingItem.category,
+        bands,
       });
     } else {
       setForm({
@@ -123,6 +147,7 @@ function ItemFormDialog({
         defaultPrice: "",
         defaultUnit: category === "equipment" ? "flat" : "per_head",
         category,
+        bands: emptyBandInputs(),
       });
     }
     setError(null);
@@ -221,13 +246,42 @@ function ItemFormDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {CATEGORIES.map((c) => (
-                    <SelectItem key={c.value} value={c.value}>
+                  {categories.map((c) => (
+                    <SelectItem key={c.slug} value={c.slug}>
                       {c.label}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+
+          {editingItem && (
+            <div className="space-y-2">
+              <Label>Tray qty per guest band (optional)</Label>
+              <p className="text-xs text-muted-foreground">
+                Used for tray items in quotes. Leave all empty for normal items.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {CONSUMPTION_BANDS.map((b) => (
+                  <div key={b.key} className="space-y-1">
+                    <Label htmlFor={`band-${b.key}`} className="text-xs">
+                      {b.label}
+                    </Label>
+                    <Input
+                      id={`band-${b.key}`}
+                      type="number"
+                      min={0}
+                      step="any"
+                      value={form.bands[b.key] ?? ""}
+                      onChange={(e) =>
+                        setForm((f) => ({ ...f, bands: { ...f.bands, [b.key]: e.target.value } }))
+                      }
+                      placeholder="0"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -332,7 +386,9 @@ function CategorySection({
       name: data.name.trim(),
       defaultPrice: data.defaultPrice ? parseFloat(data.defaultPrice) : null,
       defaultUnit: data.defaultUnit,
-      category: data.category
+      category: data.category,
+      // Only sent when editing (bands are per existing item); null clears them.
+      ...(id ? { consumptionBands: bandsPayload(data.bands) } : {}),
     };
 
     if (id) {
@@ -450,6 +506,144 @@ function CategorySection({
   );
 }
 
+/** Add, rename, delete categories. Built-ins can be renamed/deleted too; in-use categories are refused by the API. */
+function MenuCategoriesManager({ canWrite }: { canWrite: boolean }) {
+  const { data: categories = [] } = useMenuCategoriesQuery();
+  const createMutation = useCreateMenuCategoryMutation();
+  const renameMutation = useRenameMenuCategoryMutation();
+  const deleteMutation = useDeleteMenuCategoryMutation();
+  const [newLabel, setNewLabel] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState("");
+
+  function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    const label = newLabel.trim();
+    if (!label) {
+      setFormError("Category name is required");
+      return;
+    }
+    if (categories.some((c) => c.label.trim().toLowerCase() === label.toLowerCase())) {
+      setFormError("A category with this name already exists");
+      return;
+    }
+    setFormError(null);
+    setNewLabel("");
+    createMutation.mutate(label);
+  }
+
+  function startEdit(id: string, label: string) {
+    setEditingId(id);
+    setEditLabel(label);
+  }
+
+  function cancelEdit(id: string) {
+    setEditingId(null);
+    // Blur fires after Escape too; resetting the draft makes the save below a no-op.
+    setEditLabel(categories.find((c) => c.id === id)?.label ?? "");
+  }
+
+  function saveEdit(id: string) {
+    const label = editLabel.trim();
+    const original = categories.find((c) => c.id === id);
+    setEditingId(null);
+    if (!label || !original || original.label === label) return;
+    renameMutation.mutate({ id, label });
+  }
+
+  function handleDelete(id: string, label: string) {
+    if (!window.confirm(`Delete category "${label}"? It is refused if items or quotes still use it.`)) return;
+    deleteMutation.mutate(id);
+  }
+
+  return (
+    <section aria-label="Menu categories" className="space-y-3 rounded-lg border bg-background p-4">
+      <div>
+        <h3 className="text-sm font-semibold">Categories</h3>
+        <p className="text-xs text-muted-foreground">
+          Built-in and your own. Custom categories follow the same rules as Appetizers (per head or tray, increase rule).
+        </p>
+      </div>
+
+      <ul className="space-y-2">
+        {categories.map((c) => (
+          <li key={c.id} className="flex flex-wrap items-center gap-2">
+            {editingId === c.id ? (
+              <Input
+                aria-label={`Rename ${c.label}`}
+                value={editLabel}
+                maxLength={60}
+                autoFocus
+                className="h-8 max-w-xs"
+                onChange={(e) => setEditLabel(e.target.value)}
+                onBlur={() => saveEdit(c.id)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveEdit(c.id);
+                  if (e.key === "Escape") cancelEdit(c.id);
+                }}
+              />
+            ) : (
+              <span className="min-w-[140px] text-sm">
+                {c.label}
+                {c.isBuiltIn ? (
+                  <Badge variant="secondary" className="ml-2">
+                    Built-in
+                  </Badge>
+                ) : null}
+              </span>
+            )}
+            {canWrite && editingId !== c.id ? (
+              <>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Rename ${c.label}`}
+                  onClick={() => startEdit(c.id, c.label)}
+                >
+                  <Edit2 className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Delete ${c.label}`}
+                  onClick={() => handleDelete(c.id, c.label)}
+                >
+                  <Trash2 className="h-4 w-4 text-destructive" />
+                </Button>
+              </>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+
+      {canWrite ? (
+        <form onSubmit={handleAdd} className="flex flex-wrap items-center gap-2">
+          <Label htmlFor="new-menu-category">New category</Label>
+          <Input
+            id="new-menu-category"
+            value={newLabel}
+            maxLength={60}
+            placeholder="e.g. Event Snacks"
+            className="h-9 max-w-xs"
+            onChange={(e) => {
+              setNewLabel(e.target.value);
+              setFormError(null);
+            }}
+          />
+          <Button type="submit" variant="outline" disabled={createMutation.isPending && false}>
+            <Plus className="mr-1 h-4 w-4" />
+            Add category
+          </Button>
+        </form>
+      ) : null}
+      {formError ? <p className="text-sm text-destructive">{formError}</p> : null}
+    </section>
+  );
+}
+
 export function MenuItemsSection() {
   const {
     data: itemsByCategory = EMPTY_MENU_ITEMS_BY_CATEGORY,
@@ -462,6 +656,7 @@ export function MenuItemsSection() {
   const deleteMenuItemMutation = useDeleteMenuItemMutation();
   const { can } = usePermissions();
   const canWrite = can("settings:write");
+  const { data: categories = [] } = useMenuCategoriesQuery();
 
   const totalItems = Object.values(itemsByCategory).flat().length;
   const error = queryError?.message ?? null;
@@ -485,13 +680,15 @@ export function MenuItemsSection() {
         {refreshing ? " · refreshing…" : ""}
       </p>
 
+      <MenuCategoriesManager canWrite={canWrite} />
+
       <div className="space-y-3">
-        {CATEGORIES.map((cat) => (
+        {categories.map((cat) => (
           <CategorySection
-            key={cat.value}
-            category={cat.value}
+            key={cat.slug}
+            category={cat.slug}
             label={cat.label}
-            items={itemsByCategory[cat.value] ?? []}
+            items={itemsByCategory[cat.slug] ?? []}
             onCreate={createMenuItemMutation.mutateAsync}
             onUpdate={updateMenuItemMutation.mutateAsync}
             onDelete={deleteMenuItemMutation.mutate}

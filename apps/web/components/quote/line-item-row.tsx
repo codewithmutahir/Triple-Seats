@@ -17,6 +17,11 @@ import { motion } from "@/lib/motion";
 import { formatUsd, isGuestDrivenUnit, lineItemTotal } from "@/lib/quote-totals";
 import { cn } from "@/lib/utils";
 
+/** Quantities are stored at full precision (e.g. trays = 500 ÷ 75); show 2 decimals like the sheet. */
+function formatQty(qty: number): string {
+  return String(Math.round(qty * 100) / 100);
+}
+
 type LineItemRowProps = {
   item: QuoteLineItem;
   guestCount: number;
@@ -67,11 +72,16 @@ export function LineItemRow({ item, guestCount, category, onUpdate, onDelete, re
   const total = lineItemTotal(item, guestCount, category);
   const effectiveUnit =
     category === "equipment" && item.unitType === "per_head" ? "per_piece" : item.unitType;
+  // Banded tray items (sheet rule): show per-person rate + total, like the sheet.
+  const isBandedTray = effectiveUnit === "by_tray" && Boolean(item.consumptionBands);
+  const perPerson = guestCount > 0 ? total / guestCount : 0;
   const calcHint =
     effectiveUnit === "per_head"
       ? `${formatUsd(item.unitPrice)} × ${guestCount} guests = ${formatUsd(total)}`
+      : isBandedTray
+        ? `${formatUsd(perPerson)} per person × ${guestCount} guests = ${formatUsd(total)}`
       : effectiveUnit === "by_tray"
-        ? `${formatUsd(item.unitPrice)} × ${item.quantity} tray${item.quantity === 1 ? "" : "s"} = ${formatUsd(total)}`
+        ? `${formatUsd(item.unitPrice)} × ${formatQty(item.quantity)} tray${item.quantity === 1 ? "" : "s"} = ${formatUsd(total)}`
         : effectiveUnit === "per_piece"
           ? `${formatUsd(item.unitPrice)} × ${item.quantity} pieces = ${formatUsd(total)}`
           : `${formatUsd(item.unitPrice)} × ${item.quantity} = ${formatUsd(total)}`;
@@ -133,7 +143,7 @@ export function LineItemRow({ item, guestCount, category, onUpdate, onDelete, re
               className={cn("rounded px-1 hover:bg-muted", motion.interactive)}
               onClick={() => setEditingField("quantity")}
             >
-              {item.quantity}
+              {formatQty(item.quantity)}
             </button>
           )}
         </div>

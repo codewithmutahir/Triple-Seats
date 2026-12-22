@@ -67,3 +67,22 @@ describe("api quote-totals", () => {
     expect(lineItemTotal({ unitPrice: 75, quantity: 2, unitType: "flat" }, 999)).toBe(150);
   });
 });
+
+describe("additional per-head item (sheet example: $26.19 fixed rate)", () => {
+  const bhelPuri = { unitPrice: 26.19, quantity: 1, unitType: "per_head", category: "appetizer" };
+
+  it("500 guests → 13,095.00 (qty = guest count)", () => {
+    expect(lineItemTotal(bhelPuri, 500, "appetizer")).toBeCloseTo(13095, 2);
+  });
+
+  it("200 guests → 5,238.00", () => {
+    expect(lineItemTotal(bhelPuri, 200, "appetizer")).toBeCloseTo(5238, 2);
+  });
+
+  it("total changes when guest count changes", () => {
+    const at200 = lineItemTotal(bhelPuri, 200, "appetizer");
+    const at500 = lineItemTotal(bhelPuri, 500, "appetizer");
+    expect(at500).toBeGreaterThan(at200);
+    expect(at500 / 500).toBeCloseTo(26.19, 2);
+  });
+});

@@ -1,22 +1,21 @@
-import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 
-import { calculateQuoteTotals, formatTierLabel, getActiveTier } from "./quote-totals";
+import { calculateQuoteTotals } from "./quote-totals";
+import { parseConsumptionBands, traysForBandedItem } from "./consumption-bands";
 import { type DbClient, withTx } from "./db-client";
 
 /**
- * Recalculate quote totals and rematch package line items to the tier
- * that fits the current guest count + customer type.
+ * Recalculate quote totals from the line items as stored.
  *
- * Previously only filled appliedTier when null — so a locked $0 / wrong-band
- * tier stayed forever after guest count changed (e.g. 200–250 @ $0 with 500 guests).
+ * Package tier is chosen by the user in the quote builder. We do NOT re-match
+ * the tier from guest count here — the stored unitPrice / appliedTier is the
+ * user's selection and must survive guest count changes and reloads.
  */
 export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma) {
   const quote = await db.quote.findUnique({
     where: { id: quoteId },
     select: {
       id: true,
-      catererId: true,
       taxRate: true,
       depositPct: true,
       lineItems: {
@@ -28,7 +27,8 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
           packageId: true,
           unitPrice: true,
           quantity: true,
-          category: true
+          category: true,
+          menuItem: { select: { consumptionBands: true } }
         }
       },
       event: {
@@ -42,87 +42,46 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
   if (!quote) return null;
 
   const guestCount = quote.event?.guestCountEstimate ?? 0;
-  const customerType = (quote.event?.customerType ?? "b2c") as "b2b" | "b2c";
 
-  const packageLines = quote.lineItems.filter(
-    (item) => item.unitType === "tiered_per_head" && item.packageId
-  );
+  // Banded tray items (sheet "Increase By" rule): trays = guests ÷ adjusted Qty.
+  // Count selected banded tray items per category first (drives the ×1 / ×1.1 / ×1.2 rule).
+  const isBandedTray = (item: (typeof quote.lineItems)[number]) =>
+    item.unitType === "by_tray" && parseConsumptionBands(item.menuItem?.consumptionBands) !== null;
 
-  const packageMap = new Map<
-    string,
-    Awaited<
-      ReturnType<
-        typeof prisma.cateringPackage.findMany<{
-          include: { tiers: { orderBy: { minGuests: "asc" } } };
-        }>
-      >
-    >[number]
-  >();
-
-  if (packageLines.length > 0) {
-    const packageIds = [
-      ...new Set(packageLines.map((item) => item.packageId).filter(Boolean))
-    ] as string[];
-
-    const packages = await db.cateringPackage.findMany({
-      where: { id: { in: packageIds }, catererId: quote.catererId },
-      include: { tiers: { orderBy: { minGuests: "asc" } } }
-    });
-
-    for (const pkg of packages) {
-      packageMap.set(pkg.id, pkg);
-    }
+  const bandedCountByCategory = new Map<string, number>();
+  for (const item of quote.lineItems) {
+    if (!isBandedTray(item)) continue;
+    bandedCountByCategory.set(item.category, (bandedCountByCategory.get(item.category) ?? 0) + 1);
   }
 
-  // Collected as plain data and written inside one transaction below.
-  const lineItemUpdates: { id: string; data: Prisma.QuoteLineItemUpdateInput }[] = [];
-  const lineItemsForTotals = quote.lineItems.map((item) => {
-    if (item.unitType !== "tiered_per_head" || !item.packageId) {
-      return item;
+  const trayQtyUpdates: { id: string; quantity: number }[] = [];
+  const lineItemsWithTrays = quote.lineItems.map((item) => {
+    if (!isBandedTray(item)) return item;
+    const trays = traysForBandedItem(
+      parseConsumptionBands(item.menuItem?.consumptionBands),
+      guestCount,
+      bandedCountByCategory.get(item.category) ?? 1
+    );
+    if (trays === null) return item;
+    if (Math.abs(item.quantity - trays) > 1e-9) {
+      trayQtyUpdates.push({ id: item.id, quantity: trays });
     }
-
-    const pkg = packageMap.get(item.packageId);
-    if (!pkg) return item;
-
-    const activeTier = getActiveTier(pkg.tiers, guestCount, customerType);
-    if (!activeTier) return item;
-
-    const price = activeTier.pricePerHead;
-    const label = formatTierLabel(activeTier);
-    const needsUpdate =
-      item.unitPrice !== price ||
-      item.appliedTier !== price ||
-      item.appliedTierLabel !== label;
-
-    if (needsUpdate) {
-      lineItemUpdates.push({
-        id: item.id,
-        data: {
-          unitPrice: price,
-          appliedTier: price,
-          appliedTierLabel: label,
-          notes: label
-        }
-      });
-    }
-
-    return {
-      ...item,
-      unitPrice: price,
-      appliedTier: price
-    };
+    return { ...item, quantity: trays };
   });
 
   const { grandTotal } = calculateQuoteTotals(
-    lineItemsForTotals,
+    lineItemsWithTrays,
     quote.taxRate,
     quote.depositPct,
     guestCount
   );
 
   await withTx(db, async (tx) => {
-    for (const update of lineItemUpdates) {
-      await tx.quoteLineItem.update({ where: { id: update.id }, data: update.data });
+    for (const update of trayQtyUpdates) {
+      await tx.quoteLineItem.update({
+        where: { id: update.id },
+        data: { quantity: update.quantity }
+      });
     }
     await tx.quote.update({
       where: { id: quoteId },
@@ -141,6 +100,7 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
       lineItems: {
         orderBy: { createdAt: "asc" },
         include: {
+          menuItem: { select: { consumptionBands: true } },
           package: {
             include: {
               tiers: { orderBy: { minGuests: "asc" } },

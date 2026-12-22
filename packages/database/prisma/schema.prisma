@@ -177,6 +177,7 @@ model Caterer {
   events                 Event[]
   quotes                 Quote[]
   menuItems              MenuItem[]
+  menuCategories         MenuCategory[]
   cateringPackages       CateringPackage[]
   tasks                  Task[]
   messages               Message[]
@@ -393,14 +394,17 @@ model Account {
   id           String    @id @default(cuid())
   accountId    String
   /// Better Auth 1.7+ identity namespace (e.g. local:credential for email/password).
-  issuer       String
-  providerId   String
-  userId       String
-  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accessToken  String?
-  refreshToken String?
-  idToken      String?
-  expiresAt    DateTime?
+  issuer                String?
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  expiresAt             DateTime?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
   password     String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -565,7 +569,8 @@ model QuoteLineItem {
   quoteId           String
   menuItemId        String?
   packageId         String?
-  category          ItemCategory
+  /// Category slug (built-in or caterer-defined; see MenuCategory).
+  category          String
   name              String
   quantity          Float             @default(1)
   unitPrice         Float
@@ -655,10 +660,13 @@ model PackageKitchenQty {
 model MenuItem {
   id           String       @id @default(cuid())
   catererId    String
-  category     ItemCategory
+  /// Category slug (built-in or caterer-defined; see MenuCategory).
+  category     String
   name         String
   defaultPrice Float?
   defaultUnit  QuoteUnit    @default(per_head)
+  /// Tray consumption base qty per guest band, keyed by band start ("200","251","301","351","401","451").
+  consumptionBands Json?
   usageCount   Int          @default(0)
   isDefault    Boolean      @default(false)
   createdAt    DateTime     @default(now())
@@ -670,6 +678,23 @@ model MenuItem {
   @@index([catererId, category])
   @@index([catererId, usageCount])
   @@map("menu_items")
+}
+
+/// Per-caterer menu categories. Built-ins are seeded (isBuiltIn = true) and can be renamed/deleted too.
+model MenuCategory {
+  id        String   @id @default(cuid())
+  catererId String
+  slug      String
+  label     String
+  isBuiltIn Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  caterer   Caterer  @relation(fields: [catererId], references: [id], onDelete: Cascade)
+
+  @@unique([catererId, slug])
+  @@index([catererId, sortOrder])
+  @@map("menu_categories")
 }
 
 model Task {

@@ -1,8 +1,8 @@
+import type { MenuCategory } from "@/lib/menu-categories";
 import { apiFetchJson } from "@/lib/api-client";
 import { supportsApiFeature } from "@/lib/api-features";
 import { quoteAnalytics } from "@/lib/quote-analytics";
 import {
-  MENU_SECTIONS,
   type CateringPackage,
   type ItemCategory,
   type MenuItem,
@@ -20,6 +20,8 @@ export type QuoteBuilderPayload = {
   quote: Quote;
   packages: CateringPackage[];
   menuItemsByCategory: Partial<Record<ItemCategory, MenuItem[]>>;
+  /** Built-ins + caterer-defined categories, in display order. */
+  menuCategories?: MenuCategory[];
   menuPreferences?: QuoteBuilderMenuPreference[];
   event?: {
     id: string;
@@ -54,25 +56,31 @@ async function fetchQuoteBuilderLegacy(eventId: string) {
   }
 
   const customerType = quote.event?.customerType ?? "b2c";
-  const [packagesRes, ...menuResults] = await Promise.all([
+  const [packagesRes, categoriesRes] = await Promise.all([
     apiFetchJson<{ items: CateringPackage[] }>(
       `/api/packages?customerType=${encodeURIComponent(customerType)}`
     ),
-    ...MENU_SECTIONS.map((section) =>
-      apiFetchJson<{ items: MenuItem[] }>(
-        `/api/menu-items?category=${encodeURIComponent(section.category)}`
-      )
-    )
+    apiFetchJson<{ categories: MenuCategory[] }>("/api/menu-categories")
   ]);
 
   if (!packagesRes.ok) return packagesRes;
+  if (!categoriesRes.ok) return categoriesRes;
+
+  const menuCategories = categoriesRes.data.categories;
+  const menuResults = await Promise.all(
+    menuCategories.map((section) =>
+      apiFetchJson<{ items: MenuItem[] }>(
+        `/api/menu-items?category=${encodeURIComponent(section.slug)}`
+      )
+    )
+  );
 
   const menuItemsByCategory: Partial<Record<ItemCategory, MenuItem[]>> = {};
-  for (let i = 0; i < MENU_SECTIONS.length; i++) {
-    const section = MENU_SECTIONS[i]!;
+  for (let i = 0; i < menuCategories.length; i++) {
+    const section = menuCategories[i]!;
     const menuRes = menuResults[i]!;
     if (!menuRes.ok) return menuRes;
-    menuItemsByCategory[section.category] = menuRes.data.items;
+    menuItemsByCategory[section.slug] = menuRes.data.items;
   }
 
   return {
@@ -81,6 +89,7 @@ async function fetchQuoteBuilderLegacy(eventId: string) {
       quote,
       packages: packagesRes.data.items,
       menuItemsByCategory,
+      menuCategories,
       menuPreferences: []
     }
   };

@@ -22,6 +22,15 @@ async function confirmDelete(page: Page) {
   await dialog.getByRole("button", { name: "Delete", exact: true }).click();
 }
 
+/** Click delete and wait for the bulk-delete request to finish, so a later navigation cannot cancel it. */
+async function confirmDeleteAndWait(page: Page, path: string) {
+  const response = page.waitForResponse(
+    (r) => r.url().includes(path) && r.request().method() === "POST"
+  );
+  await confirmDelete(page);
+  return response;
+}
+
 async function waitForRows(page: Page, names: string[]) {
   for (const name of names) {
     await expect(page.getByRole("row", { name: new RegExp(name) }).first()).toBeVisible();
@@ -272,7 +281,7 @@ test.describe("events: bulk delete", () => {
 
     await headerCheckbox(page, "events").click();
     await expect(bar(page)).toContainText("3 events selected");
-    await confirmDelete(page);
+    await await confirmDeleteAndWait(page, "/api/events/bulk-delete");
 
     await expect(page.getByText("3 records deleted")).toBeVisible();
     await expect(rowFor(page, "Guest 000")).toHaveCount(0);
@@ -284,7 +293,7 @@ test.describe("events: bulk delete", () => {
     await page.goto("/dashboard/events");
     await waitForRows(page, ["Guest 001", "Guest 002"]);
     await rowCheckbox(page, "Guest 001").click();
-    await confirmDelete(page);
+    await await confirmDeleteAndWait(page, "/api/events/bulk-delete");
     await expect(page.getByText("1 record deleted")).toBeVisible();
 
     await page.goto("/dashboard/bookings");
@@ -298,7 +307,7 @@ test.describe("events: bulk delete", () => {
     await page.goto("/dashboard/events");
     await waitForRows(page, ["Guest 000"]);
     await headerCheckbox(page, "events").click();
-    await confirmDelete(page);
+    await await confirmDeleteAndWait(page, "/api/events/bulk-delete");
     await expect(page.getByText(/Delete failed\. Changes reverted/)).toBeVisible();
     await expect(rowFor(page, "Guest 000")).toBeVisible();
     expect((await mockState()).ids).toHaveLength(3);

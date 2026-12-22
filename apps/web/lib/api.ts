@@ -1,3 +1,4 @@
+import type { MenuCategory } from "@/lib/menu-categories";
 import { ApiError } from "@/lib/api-error";
 import { fetchDashboardAll } from "@/lib/dashboard-api";
 import { fetchQuoteBuilder, type QuoteBuilderPayload } from "@/lib/quote-builder-api";
@@ -529,6 +530,24 @@ export const api = {
     }
   },
 
+  menuCategories: {
+    list: () => apiFetch<{ categories: MenuCategory[] }>("/api/menu-categories"),
+    create: (label: string) =>
+      apiFetch<{ category: MenuCategory }>("/api/menu-categories", {
+        method: "POST",
+        body: JSON.stringify({ label })
+      }),
+    rename: (id: string, label: string) =>
+      apiFetch<{ category: MenuCategory }>(`/api/menu-categories/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ label })
+      }),
+    remove: (id: string) =>
+      apiFetch<{ ok: boolean }>(`/api/menu-categories/${encodeURIComponent(id)}`, {
+        method: "DELETE"
+      })
+  },
+
   settings: {
     profile: () => api.profile.caterer(),
     updateProfile: (data: {
@@ -594,7 +613,7 @@ export const api = {
         const grouped = text.trim()
           ? (JSON.parse(text) as Partial<SettingsMenuItemsByCategory>)
           : {};
-        return { ...EMPTY_MENU_ITEMS_BY_CATEGORY, ...grouped };
+        return { ...EMPTY_MENU_ITEMS_BY_CATEGORY, ...grouped } as SettingsMenuItemsByCategory;
       }
 
       // Older API deployments may not expose GET /all yet; per-category routes still work.

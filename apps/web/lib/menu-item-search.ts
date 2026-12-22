@@ -8,6 +8,8 @@ export type SearchableMenuItem = {
   usageCount: number;
   source: "catalog" | "quote";
   menuItemId?: string;
+  /** Tray band qtys from the catalog (null when the item is not banded). */
+  consumptionBands?: Partial<Record<"200" | "251" | "301" | "351" | "401" | "451", number>> | null;
 };
 
 const MAX_RESULTS = 8;
