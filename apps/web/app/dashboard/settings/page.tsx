@@ -2,7 +2,16 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CreditCard, Loader2, Package, Shield, Users, UtensilsCrossed } from "lucide-react";
+import {
+  Building2,
+  Calculator,
+  CreditCard,
+  Loader2,
+  Package,
+  Shield,
+  Users,
+  UtensilsCrossed
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +21,7 @@ import { BusinessProfileSection } from "./business-profile-section";
 import { CloverPaymentsSection } from "./clover-payments-section";
 import { PackagesSection } from "./packages-section";
 import { MenuItemsSection } from "./menu-items-section";
+import { PerHeadSection } from "./per-head-section";
 import { TeamSection } from "./team-section";
 import { SecuritySection } from "./security-section";
 
@@ -116,6 +126,10 @@ function SettingsPageInner() {
             <UtensilsCrossed className="h-4 w-4" />
             <span className="hidden sm:inline">Menu</span>
           </TabsTrigger>
+          <TabsTrigger value="perhead" className="gap-2">
+            <Calculator className="h-4 w-4" />
+            Per Head
+          </TabsTrigger>
           <TabsTrigger value="payments" className="gap-2">
             <CreditCard className="h-4 w-4" />
             <span className="hidden sm:inline">Payments</span>
@@ -171,6 +185,21 @@ function SettingsPageInner() {
             </CardHeader>
             <CardContent>
               <MenuItemsSection />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="perhead" forceMount className="data-[state=inactive]:hidden">
+          <Card>
+            <CardHeader>
+              <CardTitle>Per Head</CardTitle>
+              <CardDescription>
+                Tray consumption per guest band and the increment chart. Quote builder shows the
+                resulting per-person price and total.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <PerHeadSection />
             </CardContent>
           </Card>
         </TabsContent>

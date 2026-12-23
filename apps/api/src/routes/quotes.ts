@@ -162,7 +162,7 @@ router.get("/builder/:eventId", async (req: Request, res: Response) => {
     const { caterer } = await getAuthorizedSession(req, "quotes:read");
     perf.step("session");
 
-    const [event, quoteRow, packagesRaw, menuItemsRaw, menuPreferencesRaw] = await Promise.all([
+    const [event, initialQuoteRow, packagesRaw, menuItemsRaw, menuPreferencesRaw] = await Promise.all([
       prisma.event.findFirst({
         where: { id: eventId, catererId: caterer.id },
         select: {
@@ -254,6 +254,21 @@ router.get("/builder/:eventId", async (req: Request, res: Response) => {
     if (!event) {
       perf.end();
       return res.status(404).json({ error: "Event not found." });
+    }
+
+    // Lines priced before their menu item got consumption bands are still per head.
+    // Recalculate once on load so the tray maths applies; later loads skip this.
+    let quoteRow = initialQuoteRow;
+    const needsBandSync = (quoteRow?.lineItems ?? []).some(
+      (li) =>
+        li.category !== "equipment" && li.unitType !== "by_tray" && li.menuItem?.consumptionBands != null
+    );
+    if (quoteRow && needsBandSync) {
+      await persistQuoteTotals(quoteRow.id);
+      quoteRow = await prisma.quote.findFirst({
+        where: { id: quoteRow.id },
+        include: quoteBuilderInclude
+      });
     }
 
     let packages = packagesRaw;

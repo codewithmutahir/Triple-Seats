@@ -334,6 +334,7 @@ export type MenuItemWriteBody = {
   defaultPrice: number | null;
   defaultUnit: string;
   category: string;
+  consumptionBands?: Record<string, number> | null;
 };
 
 export function useCreateMenuItemMutation() {
@@ -416,7 +417,9 @@ export function useUpdateMenuItemMutation() {
                   ...item,
                   name: body.name,
                   defaultPrice: body.defaultPrice,
-                  defaultUnit: body.defaultUnit as typeof item.defaultUnit
+                  defaultUnit: body.defaultUnit as typeof item.defaultUnit,
+                  consumptionBands:
+                    body.consumptionBands !== undefined ? body.consumptionBands : item.consumptionBands
                 }
               : item
           )

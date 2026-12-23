@@ -75,33 +75,7 @@ type ItemFormData = {
   defaultPrice: string;
   defaultUnit: QuoteUnit;
   category: ItemCategory;
-  /** Tray qty per guest band, keyed by band start. Empty string = not set. */
-  bands: Record<string, string>;
 };
-
-/** Sheet guest bands (200-250 … 451-500), keyed by band start. */
-const CONSUMPTION_BANDS = [
-  { key: "200", label: "200-250" },
-  { key: "251", label: "251-300" },
-  { key: "301", label: "301-350" },
-  { key: "351", label: "351-400" },
-  { key: "401", label: "401-450" },
-  { key: "451", label: "451-500" }
-] as const;
-
-function emptyBandInputs(): Record<string, string> {
-  return Object.fromEntries(CONSUMPTION_BANDS.map((b) => [b.key, ""]));
-}
-
-/** Build the API payload: only positive numbers; all empty → null (clears the bands). */
-function bandsPayload(bands: Record<string, string>): Record<string, number> | null {
-  const out: Record<string, number> = {};
-  for (const { key } of CONSUMPTION_BANDS) {
-    const n = parseFloat(bands[key] ?? "");
-    if (Number.isFinite(n) && n > 0) out[key] = n;
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
 
 function ItemFormDialog({
   open,
@@ -122,24 +96,17 @@ function ItemFormDialog({
     defaultPrice: "",
     defaultUnit: "per_head",
     category,
-    bands: emptyBandInputs(),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (editingItem) {
-      const bands = emptyBandInputs();
-      for (const { key } of CONSUMPTION_BANDS) {
-        const saved = editingItem.consumptionBands?.[key];
-        if (typeof saved === "number") bands[key] = String(saved);
-      }
       setForm({
         name: editingItem.name,
         defaultPrice: editingItem.defaultPrice?.toString() ?? "",
         defaultUnit: editingItem.defaultUnit,
         category: editingItem.category,
-        bands,
       });
     } else {
       setForm({
@@ -147,7 +114,6 @@ function ItemFormDialog({
         defaultPrice: "",
         defaultUnit: category === "equipment" ? "flat" : "per_head",
         category,
-        bands: emptyBandInputs(),
       });
     }
     setError(null);
@@ -256,35 +222,6 @@ function ItemFormDialog({
             </div>
           )}
 
-          {editingItem && (
-            <div className="space-y-2">
-              <Label>Tray qty per guest band (optional)</Label>
-              <p className="text-xs text-muted-foreground">
-                Used for tray items in quotes. Leave all empty for normal items.
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {CONSUMPTION_BANDS.map((b) => (
-                  <div key={b.key} className="space-y-1">
-                    <Label htmlFor={`band-${b.key}`} className="text-xs">
-                      {b.label}
-                    </Label>
-                    <Input
-                      id={`band-${b.key}`}
-                      type="number"
-                      min={0}
-                      step="any"
-                      value={form.bands[b.key] ?? ""}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, bands: { ...f.bands, [b.key]: e.target.value } }))
-                      }
-                      placeholder="0"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <DialogFooter>
@@ -387,8 +324,6 @@ function CategorySection({
       defaultPrice: data.defaultPrice ? parseFloat(data.defaultPrice) : null,
       defaultUnit: data.defaultUnit,
       category: data.category,
-      // Only sent when editing (bands are per existing item); null clears them.
-      ...(id ? { consumptionBands: bandsPayload(data.bands) } : {}),
     };
 
     if (id) {

@@ -1,11 +1,11 @@
 /**
- * Tray-item consumption math (from the sheet):
+ * Tray consumption math (from the sheet):
  *
  *   Qty          = band base qty for guest band × category increase multiplier
- *   Multiplier   = 1 item → ×1.0, 2 items → ×1.1, 3+ items → ×1.2 (same category)
- *   Per person   = price ÷ Qty
- *   Total trays  = guests ÷ Qty
- *   Value        = Per person × guests  (= trays × price)
+ *   Multiplier   = from the caterer's increment chart (default 1 item 100%, 2 items 110%, 3+ items 120%)
+ *   Per person   = price ÷ adjusted qty
+ *   Total trays  = guests ÷ adjusted qty
+ *   Value        = per person × guests  (= trays × price)
  *
  * Guest bands are the sheet's 200-250 … 451-500 columns. Keys are the band start.
  */
@@ -19,6 +19,27 @@ export const GUEST_BANDS = [
   { start: 451, end: 500 }
 ] as const;
 
+/** Increment chart in percent: 1 item, 2 items, 3 or more items in the same category. */
+export type IncrementChart = { one: number; two: number; threePlus: number };
+
+export const DEFAULT_INCREMENT_CHART: IncrementChart = { one: 100, two: 110, threePlus: 120 };
+
+const PERCENT_MIN = 100;
+const PERCENT_MAX = 300;
+
+/** Parse stored JSON. Anything missing or out of range falls back to the default chart. */
+export function parseIncrementChart(raw: unknown): IncrementChart {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return DEFAULT_INCREMENT_CHART;
+  const r = raw as Record<string, unknown>;
+  const pick = (key: keyof IncrementChart) => {
+    const v = r[key];
+    return typeof v === "number" && Number.isFinite(v) && v >= PERCENT_MIN && v <= PERCENT_MAX
+      ? v
+      : DEFAULT_INCREMENT_CHART[key];
+  };
+  return { one: pick("one"), two: pick("two"), threePlus: pick("threePlus") };
+}
+
 /** Band key (band start, as string) for a guest count, or null if outside all bands. */
 export function bandKeyForGuests(guests: number): string | null {
   const band = GUEST_BANDS.find((b) => guests >= b.start && guests <= b.end);
@@ -26,20 +47,32 @@ export function bandKeyForGuests(guests: number): string | null {
 }
 
 /** Multiplier applied to the band qty when a category has `selectedItemCount` items. */
-export function categoryIncreaseMultiplier(selectedItemCount: number): number {
-  if (selectedItemCount >= 3) return 1.2;
-  if (selectedItemCount === 2) return 1.1;
-  return 1;
+export function categoryIncreaseMultiplier(
+  selectedItemCount: number,
+  chart: IncrementChart = DEFAULT_INCREMENT_CHART
+): number {
+  if (selectedItemCount >= 3) return chart.threePlus / 100;
+  if (selectedItemCount === 2) return chart.two / 100;
+  return chart.one / 100;
 }
 
 /** Adjusted Qty = band base qty × category multiplier. */
-export function adjustedQty(baseQty: number, selectedItemCount: number): number {
-  return baseQty * categoryIncreaseMultiplier(selectedItemCount);
+export function adjustedQty(
+  baseQty: number,
+  selectedItemCount: number,
+  chart: IncrementChart = DEFAULT_INCREMENT_CHART
+): number {
+  return baseQty * categoryIncreaseMultiplier(selectedItemCount, chart);
 }
 
 /** Per-person rate = price ÷ adjusted Qty (not rounded — round only for display). */
-export function perPersonRate(price: number, baseQty: number, selectedItemCount: number): number {
-  const qty = adjustedQty(baseQty, selectedItemCount);
+export function perPersonRate(
+  price: number,
+  baseQty: number,
+  selectedItemCount: number,
+  chart: IncrementChart = DEFAULT_INCREMENT_CHART
+): number {
+  const qty = adjustedQty(baseQty, selectedItemCount, chart);
   if (qty <= 0) return 0;
   return price / qty;
 }
@@ -49,9 +82,10 @@ export function consumptionItemValue(
   price: number,
   baseQty: number,
   selectedItemCount: number,
-  guests: number
+  guests: number,
+  chart: IncrementChart = DEFAULT_INCREMENT_CHART
 ): number {
-  const value = perPersonRate(price, baseQty, selectedItemCount) * Math.max(0, guests);
+  const value = perPersonRate(price, baseQty, selectedItemCount, chart) * Math.max(0, guests);
   return Math.round(value * 100) / 100;
 }
 
@@ -76,13 +110,14 @@ export function parseConsumptionBands(raw: unknown): Record<string, number> | nu
 export function traysForBandedItem(
   bands: Record<string, number> | null,
   guests: number,
-  selectedItemCount: number
+  selectedItemCount: number,
+  chart: IncrementChart = DEFAULT_INCREMENT_CHART
 ): number | null {
   const key = bandKeyForGuests(guests);
   if (!bands || !key) return null;
   const base = bands[key];
   if (!base) return null;
-  const qty = adjustedQty(base, selectedItemCount);
+  const qty = adjustedQty(base, selectedItemCount, chart);
   if (qty <= 0) return null;
   return guests / qty;
 }

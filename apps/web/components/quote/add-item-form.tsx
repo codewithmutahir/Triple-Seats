@@ -29,6 +29,7 @@ import {
 } from "@/lib/quote-totals";
 import { motion } from "@/lib/motion";
 import { bandBaseQty, bandedPerPerson } from "@/lib/consumption-bands";
+import { useConsumptionIncrementsQuery } from "@/hooks/use-consumption-settings";
 import { cn } from "@/lib/utils";
 import { parseApiError } from "@/lib/user-facing-error";
 
@@ -119,6 +120,7 @@ export function AddItemForm({
   catalogItems,
   guestCount = 0
 }: AddItemFormProps) {
+  const { data: incrementChart } = useConsumptionIncrementsQuery();
   const [menuItems, setMenuItems] = useState<MenuItem[]>(catalogItems ?? []);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -244,8 +246,8 @@ export function AddItemForm({
     selectedItem?.source === "catalog" && selectedItem.defaultPrice != null
       ? selectedItem.defaultPrice
       : null;
+  // Any catalog item with bands is tray-driven, whatever unit is picked.
   const isBandedTray =
-    unitType === "by_tray" &&
     category !== "equipment" &&
     bandBaseQty(selectedItem?.consumptionBands, guestCount) !== null;
   const usesCatalogRate =
@@ -259,7 +261,13 @@ export function AddItemForm({
       ? null
       : unitType === "per_head"
         ? catalogRate
-        : bandedPerPerson(catalogRate, selectedItem?.consumptionBands, guestCount, bandedCount);
+        : bandedPerPerson(
+            catalogRate,
+            selectedItem?.consumptionBands,
+            guestCount,
+            bandedCount,
+            incrementChart
+          );
   const previewTotal = previewPerPerson !== null ? previewPerPerson * guestCount : null;
 
   const handleAddToQuote = useCallback(async () => {
@@ -275,7 +283,11 @@ export function AddItemForm({
 
     if (catalogId) {
       const resolvedUnit =
-        category === "equipment" ? equipmentUnitFromCatalog(unitType) : unitType;
+        category === "equipment"
+          ? equipmentUnitFromCatalog(unitType)
+          : isBandedTray
+            ? "by_tray"
+            : unitType;
       await submitItem(
         { name, quantity: qty, unitPrice: price, unitType: resolvedUnit, menuItemId: catalogId },
         catalogId
@@ -511,7 +523,7 @@ export function AddItemForm({
         <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3">
           <div>
             <Label>Quantity</Label>
-            {guestDriven ? (
+            {guestDriven || isBandedTray ? (
               <p className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                 {guestCount > 0 ? `× ${guestCount} guests (auto)` : "Auto — set guest count"}
               </p>
@@ -527,7 +539,12 @@ export function AddItemForm({
           </div>
           <div>
             <Label>Unit</Label>
-            <Select value={unitType} onValueChange={(v) => setUnitType(v as QuoteUnit)}>
+            {/* Banded items are shown as Per Head; the tray maths runs on save. */}
+            <Select
+              value={isBandedTray ? "per_head" : unitType}
+              disabled={isBandedTray}
+              onValueChange={(v) => setUnitType(v as QuoteUnit)}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>

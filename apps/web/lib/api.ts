@@ -1,3 +1,4 @@
+import type { IncrementChart } from "@/lib/consumption-bands";
 import type { MenuCategory } from "@/lib/menu-categories";
 import { ApiError } from "@/lib/api-error";
 import { fetchDashboardAll } from "@/lib/dashboard-api";
@@ -528,6 +529,15 @@ export const api = {
       ]);
       return { filterKey: `${year}-${month}`, summary, timeline };
     }
+  },
+
+  consumptionSettings: {
+    get: () => apiFetch<{ increments: IncrementChart }>("/api/consumption-settings"),
+    update: (increments: IncrementChart) =>
+      apiFetch<{ increments: IncrementChart }>("/api/consumption-settings", {
+        method: "PUT",
+        body: JSON.stringify(increments)
+      })
   },
 
   menuCategories: {

@@ -1,7 +1,7 @@
 import { prisma } from "@tripeseats/database";
 
 import { calculateQuoteTotals } from "./quote-totals";
-import { parseConsumptionBands, traysForBandedItem } from "./consumption-bands";
+import { parseConsumptionBands, parseIncrementChart, traysForBandedItem } from "./consumption-bands";
 import { type DbClient, withTx } from "./db-client";
 
 /**
@@ -16,6 +16,7 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
     where: { id: quoteId },
     select: {
       id: true,
+      catererId: true,
       taxRate: true,
       depositPct: true,
       lineItems: {
@@ -42,11 +43,18 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
   if (!quote) return null;
 
   const guestCount = quote.event?.guestCountEstimate ?? 0;
+  // Caterer-specific increment chart (100 / 110 / 120 by default).
+  const caterer = await db.caterer.findUnique({
+    where: { id: quote.catererId },
+    select: { consumptionIncrements: true }
+  });
+  const chart = parseIncrementChart(caterer?.consumptionIncrements);
 
   // Banded tray items (sheet "Increase By" rule): trays = guests ÷ adjusted Qty.
   // Count selected banded tray items per category first (drives the ×1 / ×1.1 / ×1.2 rule).
+  // Any item with bands in Settings is tray-driven, whatever unit was picked (per head or by tray).
   const isBandedTray = (item: (typeof quote.lineItems)[number]) =>
-    item.unitType === "by_tray" && parseConsumptionBands(item.menuItem?.consumptionBands) !== null;
+    item.category !== "equipment" && parseConsumptionBands(item.menuItem?.consumptionBands) !== null;
 
   const bandedCountByCategory = new Map<string, number>();
   for (const item of quote.lineItems) {
@@ -54,19 +62,21 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
     bandedCountByCategory.set(item.category, (bandedCountByCategory.get(item.category) ?? 0) + 1);
   }
 
-  const trayQtyUpdates: { id: string; quantity: number }[] = [];
+  const trayQtyUpdates: { id: string; quantity: number; unitType?: "by_tray" }[] = [];
   const lineItemsWithTrays = quote.lineItems.map((item) => {
     if (!isBandedTray(item)) return item;
     const trays = traysForBandedItem(
       parseConsumptionBands(item.menuItem?.consumptionBands),
       guestCount,
-      bandedCountByCategory.get(item.category) ?? 1
+      bandedCountByCategory.get(item.category) ?? 1,
+      chart
     );
     if (trays === null) return item;
-    if (Math.abs(item.quantity - trays) > 1e-9) {
-      trayQtyUpdates.push({ id: item.id, quantity: trays });
+    const needsUnit = item.unitType !== "by_tray";
+    if (needsUnit || Math.abs(item.quantity - trays) > 1e-9) {
+      trayQtyUpdates.push({ id: item.id, quantity: trays, ...(needsUnit ? { unitType: "by_tray" as const } : {}) });
     }
-    return { ...item, quantity: trays };
+    return { ...item, quantity: trays, unitType: "by_tray" as const };
   });
 
   const { grandTotal } = calculateQuoteTotals(
@@ -80,7 +90,7 @@ export async function persistQuoteTotals(quoteId: string, db: DbClient = prisma)
     for (const update of trayQtyUpdates) {
       await tx.quoteLineItem.update({
         where: { id: update.id },
-        data: { quantity: update.quantity }
+        data: { quantity: update.quantity, ...(update.unitType ? { unitType: update.unitType } : {}) }
       });
     }
     await tx.quote.update({

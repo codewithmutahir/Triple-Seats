@@ -97,3 +97,27 @@ describe("traysForBandedItem", () => {
     expect(traysForBandedItem(bands, 600, 1)).toBeNull();
   });
 });
+
+import { DEFAULT_INCREMENT_CHART, parseIncrementChart } from "./consumption-bands";
+
+describe("increment chart", () => {
+  it("defaults to 100 / 110 / 120 when nothing is stored", () => {
+    expect(parseIncrementChart(null)).toEqual(DEFAULT_INCREMENT_CHART);
+    expect(parseIncrementChart({})).toEqual(DEFAULT_INCREMENT_CHART);
+  });
+
+  it("keeps valid stored percents and falls back per key when out of range", () => {
+    expect(parseIncrementChart({ one: 100, two: 115, threePlus: 999 })).toEqual({
+      one: 100,
+      two: 115,
+      threePlus: 120
+    });
+  });
+
+  it("uses the caterer's chart for the multiplier", () => {
+    const chart = { one: 100, two: 125, threePlus: 150 };
+    expect(traysForBandedItem({ "200": 30 }, 240, 2, chart)!.toFixed(2)).toBe((240 / 37.5).toFixed(2));
+    expect(traysForBandedItem({ "200": 30 }, 240, 3, chart)!.toFixed(2)).toBe((240 / 45).toFixed(2));
+    expect(traysForBandedItem({ "200": 30 }, 240, 1, chart)!.toFixed(2)).toBe("8.00");
+  });
+});
