@@ -36,9 +36,9 @@ export function slugifyCategoryLabel(label: string): string | null {
     .toLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
+    .replace(/^_|_$/g, "")
     .slice(0, SLUG_MAX)
-    .replace(/_+$/g, "");
+    .replace(/_$/, "");
   return CATEGORY_SLUG_RE.test(slug) ? slug : null;
 }
 
