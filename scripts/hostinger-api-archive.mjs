@@ -137,13 +137,19 @@ function createZip(sourceDir, zipPath) {
   if (fs.existsSync(zipPath)) fs.rmSync(zipPath, { force: true });
 
   if (process.platform === "win32") {
-    const ps = `Compress-Archive -Path '${sourceDir.replace(/'/g, "''")}\\*' -DestinationPath '${zipPath.replace(/'/g, "''")}' -CompressionLevel Optimal -Force`;
-    const result = spawnSync(
-      "powershell",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps],
-      { stdio: "inherit" }
-    );
-    if (result.status !== 0) process.exit(result.status ?? 1);
+    // Compress-Archive and .NET ZipFile write "\" paths on Windows, which Linux hosts
+    // (Hostinger) read as flat file names. Windows' built-in bsdtar writes "/" paths.
+    // Use Windows' bsdtar explicitly; Git Bash's GNU tar on PATH cannot write zip.
+    const winTar = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+    // Explicit top-level names (not ".") so entries have no "./" prefix.
+    const topLevel = fs.readdirSync(sourceDir);
+    const result = spawnSync(winTar, ["--format", "zip", "-cf", zipPath, "-C", sourceDir, ...topLevel], {
+      stdio: "inherit"
+    });
+    if (result.status !== 0) {
+      console.error("tar zip failed — Windows 10+ includes tar.exe.");
+      process.exit(result.status ?? 1);
+    }
     return;
   }
 
