@@ -27,7 +27,15 @@ import { SecuritySection } from "./security-section";
 
 export type CatererProfile = import("@/lib/settings-types").SettingsProfile;
 
-const VALID_TABS = ["profile", "packages", "menu", "team", "payments", "security"] as const;
+const VALID_TABS = [
+  "profile",
+  "packages",
+  "menu",
+  "perhead",
+  "payments",
+  "team",
+  "security"
+] as const;
 type SettingsTab = (typeof VALID_TABS)[number];
 
 const OAUTH_TOAST: Record<string, { type: "success" | "error"; message: string }> = {
@@ -113,7 +121,7 @@ function SettingsPageInner() {
       </div>
 
       <Tabs value={activeTab} onValueChange={handleTabSwitch} className="space-y-6">
-        <TabsList className="grid w-full max-w-4xl grid-cols-3 sm:grid-cols-6">
+        <TabsList className="grid h-auto w-full grid-cols-4 gap-1 sm:grid-cols-7">
           <TabsTrigger value="profile" className="gap-2">
             <Building2 className="h-4 w-4" />
             <span className="hidden sm:inline">Profile</span>
@@ -128,7 +136,7 @@ function SettingsPageInner() {
           </TabsTrigger>
           <TabsTrigger value="perhead" className="gap-2">
             <Calculator className="h-4 w-4" />
-            Per Head
+            <span className="hidden sm:inline">Per Head</span>
           </TabsTrigger>
           <TabsTrigger value="payments" className="gap-2">
             <CreditCard className="h-4 w-4" />
