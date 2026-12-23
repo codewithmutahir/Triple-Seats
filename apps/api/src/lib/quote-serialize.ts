@@ -3,11 +3,14 @@ import type { Prisma } from "@tripeseats/database";
 import { calculateQuoteTotals } from "./quote-totals";
 import { eventTypeTitle } from "./event-customer-types";
 import { normalizePackageSelections } from "./package-selections";
+import { isValidCategorySlug } from "./menu-categories";
+import { parseConsumptionBands } from "./consumption-bands";
 
 export const quoteInclude = {
   lineItems: {
     orderBy: { createdAt: "asc" as const },
     include: {
+          menuItem: { select: { consumptionBands: true } },
           package: {
             include: {
               tiers: { orderBy: { minGuests: "asc" as const } },
@@ -28,7 +31,7 @@ export const quoteBuilderInclude = {
 export type QuoteWithRelations = Prisma.QuoteGetPayload<{ include: typeof quoteInclude }>;
 type QuoteLineItem = QuoteWithRelations["lineItems"][number];
 type QuoteStatus = QuoteWithRelations["status"];
-type ItemCategory = QuoteLineItem["category"];
+type ItemCategory = string;
 type QuoteUnit = QuoteLineItem["unitType"];
 
 type PackageNested = NonNullable<QuoteLineItem["package"]>;
@@ -36,8 +39,9 @@ type PackageNested = NonNullable<QuoteLineItem["package"]>;
 type PackageForSerialize = Omit<PackageNested, "kitchenQtys"> & {
   kitchenQtys?: PackageNested["kitchenQtys"];
 };
-type LineItemForSerialize = Omit<QuoteLineItem, "package"> & {
+type LineItemForSerialize = Omit<QuoteLineItem, "package" | "menuItem"> & {
   package: PackageForSerialize | null;
+  menuItem?: { consumptionBands: unknown } | null;
 };
 
 export function serializeLineItem(item: LineItemForSerialize) {
@@ -51,6 +55,8 @@ export function serializeLineItem(item: LineItemForSerialize) {
     quantity: item.quantity,
     unitPrice: item.unitPrice,
     unitType: item.unitType,
+    /** Sheet band qtys for tray items (null for normal items). */
+    consumptionBands: parseConsumptionBands(item.menuItem?.consumptionBands),
     appliedTier: item.appliedTier,
     appliedTierLabel: item.appliedTierLabel,
     notes: item.notes,
@@ -184,28 +190,12 @@ export function parseQuoteStatus(value: unknown): QuoteStatus | null {
   return null;
 }
 
+/**
+ * Category slug from request input. Shape only: built-in or caterer-defined is checked
+ * against the menu_categories table by the caller (categoryExistsForCaterer).
+ */
 export function parseItemCategory(value: unknown): ItemCategory | null {
-  const allowed = [
-    "appetizer",
-    "veg_gravy",
-    "chicken_gravy",
-    "mutton_gravy",
-    "rice_chicken",
-    "rice_mutton",
-    "breads",
-    "side_items",
-    "bbq",
-    "dessert",
-    "beverages",
-    "equipment",
-    "delivery",
-    "labor",
-    "other"
-  ] as const;
-  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) {
-    return value as ItemCategory;
-  }
-  return null;
+  return isValidCategorySlug(value) ? value : null;
 }
 
 export function parseQuoteUnit(value: unknown): QuoteUnit | null {

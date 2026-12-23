@@ -1,19 +1,8 @@
-export type ItemCategory =
-  | "appetizer"
-  | "veg_gravy"
-  | "chicken_gravy"
-  | "mutton_gravy"
-  | "rice_chicken"
-  | "rice_mutton"
-  | "breads"
-  | "side_items"
-  | "bbq"
-  | "dessert"
-  | "beverages"
-  | "equipment"
-  | "delivery"
-  | "labor"
-  | "other";
+/**
+ * Category slug. Built-ins (appetizer, equipment, ...) and caterer-defined categories share
+ * this type; the caterer's list comes from GET /api/menu-categories.
+ */
+export type ItemCategory = string;
 
 export type QuoteUnit = "per_head" | "by_tray" | "flat" | "per_piece" | "tiered_per_head";
 
@@ -67,6 +56,8 @@ export type QuoteLineItem = {
   appliedTierLabel: string | null;
   notes: string | null;
   package?: QuoteLineItemPackage | null;
+  /** Sheet band qtys (keyed by band start) for tray items; null for others. */
+  consumptionBands?: Record<string, number> | null;
 };
 
 export type MenuItem = {
@@ -78,6 +69,8 @@ export type MenuItem = {
   defaultUnit: QuoteUnit;
   usageCount: number;
   isDefault: boolean;
+  /** Sheet band qtys (keyed by band start); null when not set. */
+  consumptionBands?: Record<string, number> | null;
 };
 
 export type QuoteEvent = {

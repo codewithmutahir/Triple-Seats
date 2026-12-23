@@ -1,4 +1,5 @@
 import type { Prisma } from "@tripeseats/database";
+import { BUILT_IN_CATEGORIES, ensureBuiltInCategories } from "../lib/menu-categories";
 import { prisma } from "@tripeseats/database";
 import { Router, type Request, type Response } from "express";
 
@@ -161,7 +162,7 @@ router.get("/builder/:eventId", async (req: Request, res: Response) => {
     const { caterer } = await getAuthorizedSession(req, "quotes:read");
     perf.step("session");
 
-    const [event, quoteRow, packagesRaw, menuItemsRaw, menuPreferencesRaw] = await Promise.all([
+    const [event, initialQuoteRow, packagesRaw, menuItemsRaw, menuPreferencesRaw] = await Promise.all([
       prisma.event.findFirst({
         where: { id: eventId, catererId: caterer.id },
         select: {
@@ -253,6 +254,21 @@ router.get("/builder/:eventId", async (req: Request, res: Response) => {
     if (!event) {
       perf.end();
       return res.status(404).json({ error: "Event not found." });
+    }
+
+    // Lines priced before their menu item got consumption bands are still per head.
+    // Recalculate once on load so the tray maths applies; later loads skip this.
+    let quoteRow = initialQuoteRow;
+    const needsBandSync = (quoteRow?.lineItems ?? []).some(
+      (li) =>
+        li.category !== "equipment" && li.unitType !== "by_tray" && li.menuItem?.consumptionBands != null
+    );
+    if (quoteRow && needsBandSync) {
+      await persistQuoteTotals(quoteRow.id);
+      quoteRow = await prisma.quote.findFirst({
+        where: { id: quoteRow.id },
+        include: quoteBuilderInclude
+      });
     }
 
     let packages = packagesRaw;
@@ -364,7 +380,24 @@ router.get("/builder/:eventId", async (req: Request, res: Response) => {
     perf.step("group:menuItems");
     perf.end();
 
+    // Category list (built-ins + caterer-defined) drives section order and labels on the web.
+    const categorySelect = { id: true, slug: true, label: true, isBuiltIn: true, sortOrder: true } as const;
+    let menuCategoryRows = await prisma.menuCategory.findMany({
+      where: { catererId: caterer.id },
+      orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+      select: categorySelect
+    });
+    if (menuCategoryRows.filter((c) => c.isBuiltIn).length < BUILT_IN_CATEGORIES.length) {
+      await ensureBuiltInCategories(caterer.id);
+      menuCategoryRows = await prisma.menuCategory.findMany({
+        where: { catererId: caterer.id },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: categorySelect
+      });
+    }
+
     return res.json({
+      menuCategories: menuCategoryRows,
       quote: serializeQuote({
         ...quote,
         event
@@ -735,8 +768,10 @@ router.post("/:id/items", async (req: Request, res: Response) => {
   }
 });
 
-const QUOTE_OPS_TX_TIMEOUT_MS = Number(process.env.QUOTE_OPS_TX_TIMEOUT_MS ?? 10_000);
-const QUOTE_OPS_TX_MAX_WAIT_MS = Number(process.env.QUOTE_OPS_TX_MAX_WAIT_MS ?? 5_000);
+// Remote Supabase round-trips are ~200-400ms each; a package batch does ~15-20 queries.
+// 10s was too tight and expired mid-transaction (500 → optimistic package reverted).
+const QUOTE_OPS_TX_TIMEOUT_MS = Number(process.env.QUOTE_OPS_TX_TIMEOUT_MS ?? 30_000);
+const QUOTE_OPS_TX_MAX_WAIT_MS = Number(process.env.QUOTE_OPS_TX_MAX_WAIT_MS ?? 15_000);
 
 router.patch("/:id/ops", async (req: Request, res: Response) => {
   try {

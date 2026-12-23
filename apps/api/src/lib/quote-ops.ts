@@ -10,6 +10,7 @@ import {
   updatePackageTierOnQuote
 } from "./quote-package-mutations";
 import { parseItemCategory, parseQuoteUnit } from "./quote-serialize";
+import { categoryExistsForCaterer } from "./menu-categories";
 import {
   isGuestDrivenUnit,
   normalizeLineQuantity,
@@ -203,6 +204,9 @@ async function applyAddItemOp(
   const unitType = parseQuoteUnit(op.unitType);
   if (!category || !unitType) {
     throw new QuoteOpError("Invalid category or unitType.", 400);
+  }
+  if (!(await categoryExistsForCaterer(catererId, category, db))) {
+    throw new QuoteOpError("Unknown menu category.", 400);
   }
 
   const quantity =

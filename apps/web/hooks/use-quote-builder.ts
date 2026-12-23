@@ -50,7 +50,7 @@ function publishQuoteRevision(quoteId: string, revision: number) {
   localStorage.setItem(key, String(revision));
 }
 
-function mergeOpsBatchResult(
+export function mergeOpsBatchResult(
   old: BuilderData,
   result: ApplyQuoteOpsResponse,
   options?: { excludeItemIds?: ReadonlySet<string> }
@@ -76,7 +76,10 @@ function mergeOpsBatchResult(
     if (excludeItemIds.has(item.id)) return false;
     if (oldIds.has(item.id)) return true;
     if (item.unitType === "tiered_per_head") {
-      return optimisticPackages.length === 0;
+      // Add in flight: keep the new server package row so it replaces temp_pkg_.
+      // No temp package = user removed it (or nothing pending): drop, so a slow
+      // batch cannot resurrect it.
+      return optimisticPackages.length > 0;
     }
     return optimisticTemps.some(
       (temp) =>
@@ -826,30 +829,14 @@ export function useQuoteBuilderMutations(eventId: string | null) {
       }
       if (!prev?.quote) return { prev, guestCount };
 
-      const customerType = prev.quote.event?.customerType ?? "b2c";
-
+      // Package tier is the user's choice — guest count must NOT re-pick it.
       patchBuilder((old) => ({
         ...old,
         quote: {
           ...old.quote,
           event: old.quote.event
             ? { ...old.quote.event, guestCountEstimate: guestCount }
-            : old.quote.event,
-          lineItems: old.quote.lineItems.map((item) => {
-            if (item.unitType !== "tiered_per_head" || !item.packageId) return item;
-            const pkg =
-              old.packages.find((p) => p.id === item.packageId) ?? item.package ?? null;
-            if (!pkg?.tiers?.length) return item;
-            const tier = getActiveTier(pkg.tiers, guestCount, customerType);
-            if (!tier) return item;
-            return {
-              ...item,
-              unitPrice: tier.pricePerHead,
-              appliedTier: tier.pricePerHead,
-              appliedTierLabel: formatTierLabel(tier),
-              notes: formatTierLabel(tier)
-            };
-          })
+            : old.quote.event
         }
       }));
       return { prev, guestCount };
@@ -860,29 +847,13 @@ export function useQuoteBuilderMutations(eventId: string | null) {
         const latest = latestGuestCountRef.current;
         // A slower earlier guest-count batch must not overwrite a newer value.
         if (latest != null && guestCount !== latest) {
-          const customerType = (old.quote.event?.customerType ?? "b2c") as "b2b" | "b2c";
           return {
             ...merged,
             quote: {
               ...merged.quote,
               event: merged.quote.event
                 ? { ...merged.quote.event, guestCountEstimate: latest }
-                : merged.quote.event,
-              lineItems: merged.quote.lineItems.map((item) => {
-                if (item.unitType !== "tiered_per_head" || !item.packageId) return item;
-                const pkg =
-                  old.packages.find((p) => p.id === item.packageId) ?? item.package ?? null;
-                if (!pkg?.tiers?.length) return item;
-                const tier = getActiveTier(pkg.tiers, latest, customerType);
-                if (!tier) return item;
-                return {
-                  ...item,
-                  unitPrice: tier.pricePerHead,
-                  appliedTier: tier.pricePerHead,
-                  appliedTierLabel: formatTierLabel(tier),
-                  notes: formatTierLabel(tier)
-                };
-              })
+                : merged.quote.event
             }
           };
         }

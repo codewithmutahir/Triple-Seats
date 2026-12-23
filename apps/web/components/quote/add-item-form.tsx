@@ -28,6 +28,8 @@ import {
   normalizeLineQuantity
 } from "@/lib/quote-totals";
 import { motion } from "@/lib/motion";
+import { bandBaseQty, bandedPerPerson } from "@/lib/consumption-bands";
+import { useConsumptionIncrementsQuery } from "@/hooks/use-consumption-settings";
 import { cn } from "@/lib/utils";
 import { parseApiError } from "@/lib/user-facing-error";
 
@@ -71,7 +73,8 @@ function toSearchableFromCatalog(item: MenuItem): SearchableMenuItem {
     defaultUnit: item.defaultUnit,
     usageCount: item.usageCount,
     source: "catalog",
-    menuItemId: item.id
+    menuItemId: item.id,
+    consumptionBands: item.consumptionBands ?? null
   };
 }
 
@@ -117,6 +120,7 @@ export function AddItemForm({
   catalogItems,
   guestCount = 0
 }: AddItemFormProps) {
+  const { data: incrementChart } = useConsumptionIncrementsQuery();
   const [menuItems, setMenuItems] = useState<MenuItem[]>(catalogItems ?? []);
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -237,9 +241,38 @@ export function AddItemForm({
     [onAdd, resetForm, refreshCatalog]
   );
 
+  // Catalog rate drives per-head and banded-tray items (no manual price).
+  const catalogRate =
+    selectedItem?.source === "catalog" && selectedItem.defaultPrice != null
+      ? selectedItem.defaultPrice
+      : null;
+  // Any catalog item with bands is tray-driven, whatever unit is picked.
+  const isBandedTray =
+    category !== "equipment" &&
+    bandBaseQty(selectedItem?.consumptionBands, guestCount) !== null;
+  const usesCatalogRate =
+    catalogRate !== null && category !== "equipment" && (unitType === "per_head" || isBandedTray);
+  // Same-category banded tray items drive the ×1.1 / ×1.2 increase rule.
+  const bandedCount =
+    existingItems.filter((i) => i.unitType === "by_tray" && i.consumptionBands).length +
+    (isBandedTray && !existingItems.some((i) => i.menuItemId === selectedItem?.menuItemId) ? 1 : 0);
+  const previewPerPerson =
+    !usesCatalogRate || catalogRate === null
+      ? null
+      : unitType === "per_head"
+        ? catalogRate
+        : bandedPerPerson(
+            catalogRate,
+            selectedItem?.consumptionBands,
+            guestCount,
+            bandedCount,
+            incrementChart
+          );
+  const previewTotal = previewPerPerson !== null ? previewPerPerson * guestCount : null;
+
   const handleAddToQuote = useCallback(async () => {
     const name = search.trim();
-    const price = parseFloat(unitPrice);
+    const price = usesCatalogRate && catalogRate !== null ? catalogRate : parseFloat(unitPrice);
     // Per-head ki quantity hamesha 1 (guest count se total banta hai).
     const qty = normalizeLineQuantity(unitType, parseFloat(quantity) || 1, category);
     if (!name || !Number.isFinite(price)) return;
@@ -250,7 +283,11 @@ export function AddItemForm({
 
     if (catalogId) {
       const resolvedUnit =
-        category === "equipment" ? equipmentUnitFromCatalog(unitType) : unitType;
+        category === "equipment"
+          ? equipmentUnitFromCatalog(unitType)
+          : isBandedTray
+            ? "by_tray"
+            : unitType;
       await submitItem(
         { name, quantity: qty, unitPrice: price, unitType: resolvedUnit, menuItemId: catalogId },
         catalogId
@@ -273,7 +310,7 @@ export function AddItemForm({
     } else {
       await submitItem({ name, quantity: qty, unitPrice: price, unitType: resolvedUnit });
     }
-  }, [search, unitPrice, quantity, unitType, selectedItem, category, submitItem]);
+  }, [search, unitPrice, quantity, unitType, selectedItem, category, submitItem, usesCatalogRate, catalogRate]);
 
   const guestDriven = isGuestDrivenUnit(unitType, category);
 
@@ -486,7 +523,7 @@ export function AddItemForm({
         <div className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-3">
           <div>
             <Label>Quantity</Label>
-            {guestDriven ? (
+            {guestDriven || isBandedTray ? (
               <p className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm text-muted-foreground">
                 {guestCount > 0 ? `× ${guestCount} guests (auto)` : "Auto — set guest count"}
               </p>
@@ -502,7 +539,12 @@ export function AddItemForm({
           </div>
           <div>
             <Label>Unit</Label>
-            <Select value={unitType} onValueChange={(v) => setUnitType(v as QuoteUnit)}>
+            {/* Banded items are shown as Per Head; the tray maths runs on save. */}
+            <Select
+              value={isBandedTray ? "per_head" : unitType}
+              disabled={isBandedTray}
+              onValueChange={(v) => setUnitType(v as QuoteUnit)}
+            >
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -522,17 +564,29 @@ export function AddItemForm({
               </SelectContent>
             </Select>
           </div>
-          <div>
-            <Label>Price</Label>
-            <Input
-              type="number"
-              min={0}
-              step="0.01"
-              value={unitPrice}
-              onChange={(e) => setUnitPrice(e.target.value)}
-              placeholder="0.00"
-            />
-          </div>
+          {usesCatalogRate ? (
+            <div>
+              <Label>{unitType === "per_head" ? "Per head" : "Per person"}</Label>
+              <p className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm tabular-nums">
+                {previewPerPerson !== null ? formatUsd(previewPerPerson) : "—"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Total {previewTotal !== null ? formatUsd(previewTotal) : "—"} · rate from Settings
+              </p>
+            </div>
+          ) : (
+            <div>
+              <Label>Price</Label>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={unitPrice}
+                onChange={(e) => setUnitPrice(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+          )}
           <div className="flex gap-2 sm:col-span-3">
             <Button type="button" onClick={() => void handleAddToQuote()}>
               Add to Quote

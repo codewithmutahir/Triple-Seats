@@ -84,6 +84,8 @@ export const queryKeys = {
       [...queryKeys.reports.all, "summary", year, month] as const
   },
 
+  menuCategories: () => ["menuCategories"] as const,
+  consumptionSettings: () => ["consumptionSettings"] as const,
   menuItems: {
     all: ["menuItems"] as const,
     allGrouped: () => [...queryKeys.menuItems.all, "grouped"] as const,

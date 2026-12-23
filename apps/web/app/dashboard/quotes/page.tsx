@@ -25,9 +25,11 @@ import { PackagesSection, packageSummaryLabel } from "@/components/quote/package
 import { PackageSelectionModal } from "@/components/quote/package-selection-modal";
 import { QuoteSection } from "@/components/quote/quote-section";
 import {
-  CATEGORY_LABELS,
-  MENU_SECTIONS,
-  MENU_SECTION_GROUPS,
+  buildCategoryLabels,
+  buildMenuSectionGroups,
+  buildMenuSections
+} from "@/lib/menu-categories";
+import {
   type ItemCategory,
   type CateringPackage,
   type MenuItem,
@@ -184,6 +186,11 @@ function QuoteBuilderPage() {
     Record<ItemCategory, MenuItem[]>
   >;
   const menuPreferences = builderData?.menuPreferences ?? [];
+  // Category list from the caterer (built-ins + custom); drives sections, groups and labels.
+  const menuCategories = useMemo(() => builderData?.menuCategories ?? [], [builderData?.menuCategories]);
+  const menuSections = useMemo(() => buildMenuSections(menuCategories), [menuCategories]);
+  const menuSectionGroups = useMemo(() => buildMenuSectionGroups(menuCategories), [menuCategories]);
+  const categoryLabels = useMemo(() => buildCategoryLabels(menuCategories), [menuCategories]);
   const packagesLoading = loading;
   const error = queryError?.message ?? null;
 
@@ -212,9 +219,8 @@ function QuoteBuilderPage() {
   const [deliveryDistance, setDeliveryDistance] = useState("");
   const [deliveryRate, setDeliveryRate] = useState("");
 
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(MENU_SECTIONS.map((s) => [s.category, true]))
-  );
+  // Sections default to open (see isOpen below); custom categories need no entry here.
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
 
   const quoteLoadedRef = useRef<string | null>(null);
   const quoteCreatedTrackedRef = useRef<string | null>(null);
@@ -876,7 +882,7 @@ function QuoteBuilderPage() {
 
   const itemsByCategory = useMemo(() => {
     const map = new Map<ItemCategory, QuoteLineItem[]>();
-    for (const s of MENU_SECTIONS) {
+    for (const s of menuSections) {
       map.set(s.category, []);
     }
     map.set("delivery", []);
@@ -887,15 +893,15 @@ function QuoteBuilderPage() {
       map.set(item.category, list);
     }
     return map;
-  }, [displayLineItems]);
+  }, [displayLineItems, menuSections]);
 
   const activeSummaryCategories = useMemo(() => {
-    return MENU_SECTIONS.map((s) => s.category).filter(
+    return menuSections.map((s) => s.category).filter(
       (cat) =>
         shouldShowQuoteCategory(cat, packageIncludedItems, customerType) &&
         displayLineItems.some((i) => i.category === cat && i.unitType !== "tiered_per_head")
     );
-  }, [displayLineItems, packageIncludedItems, customerType]);
+  }, [displayLineItems, packageIncludedItems, customerType, menuSections]);
 
   const visibleSectionGroups = useMemo(() => {
     // B2B: single Logistics/Staffing list — never food group headers
@@ -908,13 +914,13 @@ function QuoteBuilderPage() {
       ];
     }
 
-    return MENU_SECTION_GROUPS.map((group) => ({
+    return menuSectionGroups.map((group) => ({
       ...group,
       categories: group.categories.filter((category) =>
         shouldShowQuoteCategory(category, packageIncludedItems, customerType)
       )
     })).filter((group) => group.categories.length > 0);
-  }, [isB2B, packageIncludedItems, customerType]);
+  }, [isB2B, packageIncludedItems, customerType, menuSectionGroups]);
 
   const summaryPanel = quote ? (
     <>
@@ -954,7 +960,7 @@ function QuoteBuilderPage() {
             return (
               <div key={cat}>
                 <p className="mb-1 text-xs font-semibold tracking-wide text-muted-foreground">
-                  {CATEGORY_LABELS[cat]}
+                  {categoryLabels[cat] ?? cat.toUpperCase()}
                 </p>
                 <ul className="space-y-1">
                   {items.map((item) => (
@@ -1045,7 +1051,7 @@ function QuoteBuilderPage() {
                 return (
                   <div key={cat} className="mb-3">
                     <p className="mb-1 text-xs font-semibold text-muted-foreground">
-                      {CATEGORY_LABELS[cat]}
+                      {categoryLabels[cat] ?? cat.toUpperCase()}
                     </p>
                     <ul className="space-y-1 text-sm">
                       {items.map((item) => (
@@ -1326,7 +1332,7 @@ function QuoteBuilderPage() {
                     );
                   }
 
-                  const section = MENU_SECTIONS.find((s) => s.category === category);
+                  const section = menuSections.find((s) => s.category === category);
                   if (!section) return null;
 
                   const sectionHint =

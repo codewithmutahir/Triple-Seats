@@ -163,8 +163,9 @@ export async function seedMenuItemsForCaterer(catererId: string) {
 }
 
 /** Inserts any default catalog items missing for this caterer + category (one fast query). */
-export async function ensureDefaultItemsForCategory(catererId: string, category: ItemCategory) {
-  const defaults = DEFAULT_ITEMS[category];
+export async function ensureDefaultItemsForCategory(catererId: string, category: string) {
+  // Caterer-defined categories have no default items.
+  const defaults = DEFAULT_ITEMS[category as ItemCategory] ?? [];
   if (!defaults.length) return;
 
   const existing = await prisma.menuItem.findMany({

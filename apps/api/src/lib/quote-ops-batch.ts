@@ -64,8 +64,8 @@ export async function runQuoteOpsBatch(opts: QuoteOpsBatchOptions) {
       return { updated, revision: current.revision };
     },
     {
-      timeout: opts.timeoutMs ?? 10_000,
-      maxWait: opts.maxWaitMs ?? 5_000
+      timeout: opts.timeoutMs ?? 30_000,
+      maxWait: opts.maxWaitMs ?? 15_000
     }
   );
 }

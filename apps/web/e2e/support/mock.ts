@@ -67,3 +67,13 @@ export async function useMockApi(context: BrowserContext, baseURL: string): Prom
     await route.fulfill({ response });
   });
 }
+
+/** Make the mock refuse to delete this category (API returns 409 "in use"). */
+export async function markCategoryInUse(slug: string): Promise<void> {
+  const res = await fetch(`${MOCK_API}/__test/category-in-use`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ slug })
+  });
+  if (!res.ok) throw new Error(`mock category-in-use failed: ${res.status}`);
+}
