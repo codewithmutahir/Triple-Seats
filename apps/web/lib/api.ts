@@ -659,6 +659,11 @@ export const api = {
         "/api/menu-items",
         { method: "POST", body: JSON.stringify(body) }
       ).then((r) => r.item),
+    bulkCreateMenuItems: (items: Record<string, unknown>[]) =>
+      apiFetch<{ created: number; skipped: number }>("/api/menu-items/bulk", {
+        method: "POST",
+        body: JSON.stringify({ items })
+      }),
     updateMenuItem: (id: string, body: Record<string, unknown>) =>
       apiFetch<{ item: SettingsMenuItemsByCategory[keyof SettingsMenuItemsByCategory][number] }>(
         `/api/menu-items/${encodeURIComponent(id)}`,

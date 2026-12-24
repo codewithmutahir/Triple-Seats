@@ -1,5 +1,6 @@
 import { Prisma, prisma } from "@tripeseats/database";
 import { Router, type Request, type Response } from "express";
+import { z } from "zod";
 
 import { parseItemCategory, parseQuoteUnit } from "../lib/quote-serialize";
 import { ensureDefaultItemsForCategory } from "../lib/seed-menu-items";
@@ -59,7 +60,8 @@ router.get("/all", async (req: Request, res: Response) => {
         defaultPrice: true,
         defaultUnit: true,
         usageCount: true,
-        isDefault: true
+        isDefault: true,
+        consumptionBands: true
       }
     });
     perf.step("db:items");
@@ -157,6 +159,92 @@ router.post("/", async (req: Request, res: Response) => {
     });
 
     return res.status(201).json({ item: serializeMenuItem(item) });
+  } catch (e) {
+    return handleRouteError(res, e, "Menu items");
+  }
+});
+
+const BULK_MAX_ITEMS = 500;
+const bulkItemSchema = z.object({
+  category: z.string().min(1).max(40),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), "Name has invalid characters"),
+  defaultPrice: z.number().finite().nonnegative().nullable(),
+  defaultUnit: z.enum(["per_head", "by_tray", "flat", "per_piece", "tiered_per_head"])
+});
+const bulkBodySchema = z.object({
+  items: z.array(bulkItemSchema).min(1).max(BULK_MAX_ITEMS)
+});
+
+/**
+ * POST /api/menu-items/bulk — CSV import. Existing items (same category + name, any case) are skipped,
+ * not updated. Every category must belong to this caterer.
+ */
+router.post("/bulk", async (req: Request, res: Response) => {
+  try {
+    const { caterer } = await getAuthorizedSession(req, "settings:write");
+
+    const parsed = bulkBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: `Invalid import data. Max ${BULK_MAX_ITEMS} rows.` });
+    }
+    const { items } = parsed.data;
+
+    const seen = new Set<string>();
+    for (const item of items) {
+      const key = `${item.category}::${item.name.toLowerCase()}`;
+      if (seen.has(key)) {
+        return res.status(400).json({ error: `Duplicate row in import: ${item.name}` });
+      }
+      seen.add(key);
+    }
+
+    const categorySlugs = [...new Set(items.map((i) => i.category))];
+    const checks = await Promise.all(
+      categorySlugs.map(async (slug) => ({
+        slug,
+        ok: await categoryExistsForCaterer(caterer.id, slug)
+      }))
+    );
+    const unknown = checks.find((c) => !c.ok);
+    if (unknown) {
+      return res.status(400).json({ error: `Invalid category: ${unknown.slug}` });
+    }
+
+    const existing = await prisma.menuItem.findMany({
+      where: { catererId: caterer.id, category: { in: categorySlugs } },
+      select: { category: true, name: true }
+    });
+    const existingKeys = new Set(
+      existing.map((e) => `${e.category}::${e.name.toLowerCase()}`)
+    );
+    const toCreate = items.filter(
+      (i) => !existingKeys.has(`${i.category}::${i.name.toLowerCase()}`)
+    );
+
+    const result =
+      toCreate.length > 0
+        ? await prisma.menuItem.createMany({
+            data: toCreate.map((i) => ({
+              catererId: caterer.id,
+              category: i.category,
+              name: i.name,
+              defaultPrice: i.defaultPrice,
+              defaultUnit: i.defaultUnit,
+              isDefault: false
+            })),
+            skipDuplicates: true
+          })
+        : { count: 0 };
+
+    return res.status(201).json({
+      created: result.count,
+      skipped: items.length - result.count
+    });
   } catch (e) {
     return handleRouteError(res, e, "Menu items");
   }
