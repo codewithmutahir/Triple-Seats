@@ -13,6 +13,7 @@ import { escapeHtml } from "./mail";
 import {
   formatEventServiceLabel,
   legacyEventToServiceFields,
+  resolvePricingModel,
   type ServiceTypeValue
 } from "./event-customer-types";
 import {
@@ -267,6 +268,26 @@ function qtyDisplay(item: PdfLineItem, guestCount: number): string {
   return String(item.quantity);
 }
 
+/**
+ * PDF-only tray qty rounding: fraction < 0.25 → round down, 0.25–0.75 → .5,
+ * >= 0.75 → round up to next whole. e.g. 5.4167 → 5.5, 5.8 → 6, 5.1 → 5.
+ */
+function roundPdfTrayQty(value: number): number {
+  const whole = Math.floor(value);
+  const frac = value - whole;
+  if (frac < 0.25) return whole;
+  if (frac < 0.75) return whole + 0.5;
+  return whole + 1;
+}
+
+/** Quantity text for the generated PDF only (quote builder/email keep raw qty). */
+function pdfQtyDisplay(item: PdfLineItem, guestCount: number): string {
+  const raw = qtyDisplay(item, guestCount);
+  const num = Number(raw);
+  if (!Number.isFinite(num) || Number.isInteger(num)) return raw;
+  return String(roundPdfTrayQty(num));
+}
+
 function packageTierLabel(item: PdfLineItem): string {
   if (item.appliedTierLabel) return item.appliedTierLabel;
   if (item.notes) return item.notes;
@@ -321,7 +342,7 @@ function buildTrayLineItemRows(
           View,
           { key: item.id, style: styles.tableRow },
           React.createElement(Text, { style: styles.colName }, item.name),
-          React.createElement(Text, { style: styles.colQty }, qtyDisplay(item, guestCount)),
+          React.createElement(Text, { style: styles.colQty }, pdfQtyDisplay(item, guestCount)),
           React.createElement(Text, { style: styles.colUnit }, UNIT_LABELS[item.unitType] ?? item.unitType),
           React.createElement(Text, { style: styles.colPrice }, formatUsd(item.unitPrice)),
           React.createElement(
@@ -333,18 +354,6 @@ function buildTrayLineItemRows(
       )
     ];
   });
-}
-
-/** Chhota calculation line, e.g. "$45.00 × 34 guests" (same idea as on-screen row). */
-function lineCalcHint(item: PdfLineItem, guestCount: number): string {
-  const unitType =
-    item.category === "equipment" && item.unitType === "per_head" ? "per_piece" : item.unitType;
-  const price = formatUsd(item.unitPrice);
-  if (unitType === "per_head") return `${price} × ${guestCount} guests`;
-  if (unitType === "by_tray") return `${price} × ${item.quantity} tray${item.quantity === 1 ? "" : "s"}`;
-  if (unitType === "per_piece") return `${price} × ${item.quantity} pieces`;
-  if (unitType === "flat") return `Flat rate`;
-  return `${price} × ${item.quantity}`;
 }
 
 function buildFullServiceLineItemRows(
@@ -367,12 +376,7 @@ function buildFullServiceLineItemRows(
           React.createElement(
             View,
             { style: styles.colNameWide },
-            React.createElement(Text, null, item.name),
-            React.createElement(
-              Text,
-              { style: styles.itemHint },
-              lineCalcHint(item, guestCount)
-            )
+            React.createElement(Text, null, item.name)
           ),
           React.createElement(
             Text,
@@ -402,8 +406,8 @@ export function buildCustomerQuotePdfDocument(
   menuPreferences: PdfMenuPreference[] = []
 ): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const guestCount = quote.event?.guestCountEstimate ?? 0;
-  const serviceType = resolveServiceType(quote);
-  const isTrayFormat = serviceType === "order_by_tray";
+  const isTrayFormat =
+    resolvePricingModel(quote.pricingModel, quote.event?.eventType) === "by_tray";
   const packageLines = quote.lineItems.filter((item) => item.unitType === "tiered_per_head");
   const customerType = quote.event?.customerType ?? "b2c";
   const uniqueLineItems = filterValidPdfAdditionalItems(
@@ -668,8 +672,8 @@ export function buildQuoteEmailHtml(
   menuPreferences: PdfMenuPreference[] = []
 ): string {
   const guestCount = quote.event?.guestCountEstimate ?? 0;
-  const serviceType = resolveServiceType(quote);
-  const isTrayFormat = serviceType === "order_by_tray";
+  const isTrayFormat =
+    resolvePricingModel(quote.pricingModel, quote.event?.eventType) === "by_tray";
   const packageLines = quote.lineItems.filter((item) => item.unitType === "tiered_per_head");
   const customerType = quote.event?.customerType ?? "b2c";
   const uniqueLineItems = filterValidPdfAdditionalItems(

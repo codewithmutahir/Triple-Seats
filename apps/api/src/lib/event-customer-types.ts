@@ -30,6 +30,43 @@ export const ORDER_MODE_LABELS: Record<OrderModeValue, string> = {
   pickup: "Pickup"
 };
 
+export const PRICING_MODEL_VALUES = ["by_tray", "per_head"] as const;
+export type PricingModelValue = (typeof PRICING_MODEL_VALUES)[number];
+
+export const PRICING_MODEL_LABELS: Record<PricingModelValue, string> = {
+  by_tray: "By tray",
+  per_head: "Per head"
+};
+
+/**
+ * Default pricing model per event type. Quote can override via Quote.pricingModel.
+ * Edit here to change defaults; existing quotes with pricingModel null follow this map.
+ */
+export const DEFAULT_PRICING_MODEL_BY_EVENT_TYPE: Record<EventTypeValue, PricingModelValue> = {
+  delivery: "by_tray",
+  pickup: "by_tray",
+  order_by_tray: "per_head",
+  full_service: "per_head"
+};
+
+/** Quote pricing model: explicit override wins, else event-type default. */
+export function resolvePricingModel(
+  override: string | null | undefined,
+  eventType: string | null | undefined
+): PricingModelValue {
+  if (override && (PRICING_MODEL_VALUES as readonly string[]).includes(override)) {
+    return override as PricingModelValue;
+  }
+  if (eventType && isEventType(eventType)) {
+    return DEFAULT_PRICING_MODEL_BY_EVENT_TYPE[eventType];
+  }
+  return "per_head";
+}
+
+export function isPricingModel(value: string): value is PricingModelValue {
+  return (PRICING_MODEL_VALUES as readonly string[]).includes(value);
+}
+
 export const CUSTOMER_TYPE_VALUES = ["b2b", "b2c"] as const;
 
 export type CustomerTypeValue = (typeof CUSTOMER_TYPE_VALUES)[number];

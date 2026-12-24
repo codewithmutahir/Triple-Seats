@@ -62,7 +62,22 @@ import {
   formatUsd,
   lineItemTotal
 } from "@/lib/quote-totals";
-import { formatCustomerType, formatEventType } from "@/lib/event-customer-types";
+import {
+  DEFAULT_PRICING_MODEL_BY_EVENT_TYPE,
+  PRICING_MODEL_LABELS,
+  PRICING_MODEL_VALUES,
+  formatCustomerType,
+  formatEventType,
+  type EventTypeValue,
+  type PricingModelValue
+} from "@/lib/event-customer-types";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
 import { formatEventDateWithTime } from "@/lib/event-datetime";
 import { isPackageCoveredCategory, shouldShowQuoteCategory } from "@/lib/package-sections";
 import { useQuoteBuilderMutations, useQuoteBuilderQuery } from "@/hooks/use-quote-builder";
@@ -117,6 +132,8 @@ type SettingsState = {
   taxRate: number;
   depositPct: number;
   notes: string;
+  /** Quote override; null = follow event-type default. */
+  pricingModelOverride: "by_tray" | "per_head" | null;
 };
 
 type SettingsSaveStatus = "idle" | "saving" | "saved" | "error";
@@ -212,7 +229,8 @@ function QuoteBuilderPage() {
   const [settingsState, setSettingsState] = useState<SettingsState>({
     taxRate: 0.0875,
     depositPct: 0.5,
-    notes: ""
+    notes: "",
+    pricingModelOverride: null
   });
   const [settingsDueDate, setSettingsDueDate] = useState<Date | undefined>();
 
@@ -273,6 +291,7 @@ function QuoteBuilderPage() {
     return (
       settingsState.taxRate !== quote.taxRate ||
       settingsState.depositPct !== quote.depositPct ||
+      settingsState.pricingModelOverride !== (quote.pricingModelOverride ?? null) ||
       (settingsState.notes.trim() || "") !== (quote.notes ?? "") ||
       nextDueDate !== currentDueDate
     );
@@ -361,7 +380,8 @@ function QuoteBuilderPage() {
     setSettingsState({
       taxRate: quote.taxRate,
       depositPct: quote.depositPct,
-      notes: quote.notes ?? ""
+      notes: quote.notes ?? "",
+      pricingModelOverride: quote.pricingModelOverride ?? null
     });
     setSettingsDueDate(quote.dueDate ? new Date(quote.dueDate) : undefined);
     setSettingsSaveStatus("idle");
@@ -385,7 +405,8 @@ function QuoteBuilderPage() {
           taxRate: settingsState.taxRate,
           depositPct: settingsState.depositPct,
           notes: settingsState.notes.trim() || null,
-          dueDate: settingsDueDate ? settingsDueDate.toISOString() : null
+          dueDate: settingsDueDate ? settingsDueDate.toISOString() : null,
+          pricingModel: settingsState.pricingModelOverride
         }
       });
       setSettingsSaveStatus("saved");
@@ -1422,6 +1443,40 @@ function QuoteBuilderPage() {
                     }}
                   />
                 </div>
+              </div>
+              <div>
+                <Label htmlFor="pricing-model" className="text-xs">
+                  Pricing model
+                </Label>
+                <Select
+                  value={
+                    settingsState.pricingModelOverride ??
+                    DEFAULT_PRICING_MODEL_BY_EVENT_TYPE[
+                      (quote?.event?.eventType as EventTypeValue | undefined) ?? "full_service"
+                    ] ??
+                    "per_head"
+                  }
+                  disabled={!canWriteQuotes}
+                  onValueChange={(v) =>
+                    updateSetting("pricingModelOverride", v as PricingModelValue)
+                  }
+                >
+                  <SelectTrigger id="pricing-model" aria-label="Pricing model" className="bg-white">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {PRICING_MODEL_VALUES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {PRICING_MODEL_LABELS[value]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {settingsState.pricingModelOverride === null
+                    ? "Event type default follow ho raha hai."
+                    : "Quote override set hai. Event type default se alag hai."}
+                </p>
               </div>
               <div>
                 <Label className="text-xs">Due date</Label>

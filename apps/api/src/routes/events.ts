@@ -261,6 +261,7 @@ function serializeEvent(ev: LoadedEvent) {
     additionalNotes: extractAdditionalNotes(body),
     activity: mergedActivity,
     createdAt: ev.createdAt.toISOString(),
+    submittedAt: (ev.lead?.createdAt ?? ev.createdAt).toISOString(),
     updatedAt: ev.updatedAt.toISOString(),
     primaryGuest: ev.primaryGuest
       ? {
@@ -393,10 +394,12 @@ router.patch("/:id", async (req: Request, res: Response) => {
       nextOrderMode = mapped.orderMode;
       data.serviceType = mapped.serviceType;
       data.orderMode = mapped.orderMode;
+      // Keep the exact chosen option: delivery and order_by_tray share the same serviceType/orderMode.
+      data.eventType = next;
     }
 
     if (data.serviceType !== undefined || data.orderMode !== undefined) {
-      data.eventType = syncLegacyEventType(nextServiceType, nextOrderMode);
+      data.eventType ??= syncLegacyEventType(nextServiceType, nextOrderMode);
       data.title = formatEventServiceLabel(nextServiceType, nextOrderMode);
     }
 

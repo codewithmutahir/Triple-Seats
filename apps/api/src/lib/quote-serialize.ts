@@ -1,7 +1,7 @@
 import type { Prisma } from "@tripeseats/database";
 
 import { calculateQuoteTotals } from "./quote-totals";
-import { eventTypeTitle } from "./event-customer-types";
+import { eventTypeTitle, resolvePricingModel } from "./event-customer-types";
 import { normalizePackageSelections } from "./package-selections";
 import { isValidCategorySlug } from "./menu-categories";
 import { parseConsumptionBands } from "./consumption-bands";
@@ -142,6 +142,8 @@ export function serializeQuote(quote: QuoteWithRelations) {
     totalAmount: quote.totalAmount,
     revision: quote.revision ?? 0,
     packageSelections: normalizePackageSelections(quote.packageSelections),
+    pricingModelOverride: quote.pricingModel ?? null,
+    pricingModel: resolvePricingModel(quote.pricingModel, quote.event?.eventType),
     createdAt: quote.createdAt.toISOString(),
     updatedAt: quote.updatedAt.toISOString(),
     lineItems: quote.lineItems.map(serializeLineItem),

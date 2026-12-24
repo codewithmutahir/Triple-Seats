@@ -133,6 +133,12 @@ enum CustomerType {
   b2c
 }
 
+/// Quote pricing layout: by_tray (per tray) or per_head. Null = use event-type default.
+enum PricingModel {
+  by_tray
+  per_head
+}
+
 enum CalendarShowAs {
   busy
   free
@@ -553,6 +559,7 @@ model Quote {
   totalAmount Float           @default(0)
   revision    Int             @default(0)
   packageSelections Json?
+  pricingModel PricingModel?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
   caterer     Caterer         @relation(fields: [catererId], references: [id], onDelete: Cascade)
