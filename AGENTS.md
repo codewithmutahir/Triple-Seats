@@ -3,6 +3,14 @@
 
 ---
 
+## Hostinger Archive / Deploy (Windows)
+- To build the zip: `pnpm hostinger:archive` (script: `scripts/hostinger-api-archive.mjs`). Output: `tripeseats-api-hostinger-v2.zip` in the project root. It runs the prebuild and Prisma generate; it makes no network calls.
+- To deploy: `pnpm hostinger:deploy` (script: `scripts/hostinger-deploy-from-archive.mjs`). This uploads to the live server, so run it only after the user confirms.
+- Always rebuild the zip right before deploying (`pnpm hostinger:archive`). Never deploy an older zip.
+- Hostinger auth: if the refresh token in `%APPDATA%\hostinger-mcp\credentials.json` has expired, the deploy fails with `invalid_grant`. Fix: run `hostinger auth login`, or set the `HOSTINGER_API_TOKEN` env variable. Never print or commit the token.
+- On Windows the `pnpm` wrapper can fail with a Node version mismatch (`Node.js v26.8.1 is not installed`). Fix: `nvm use 26.3.0` (or `nvm install 26.8.1`), or run pnpm's JS entry directly: `node "C:\Users\mutha\AppData\Roaming\npm\node_modules\pnpm\bin\pnpm.cjs" hostinger:archive`.
+- After a zip or deploy, report the status: size in MB, build state, and the exact error message if it failed.
+
 ## Communication
 - Reply in Hinglish, short and point-to-point.
 - Simple words, no extra jargon.
