@@ -337,6 +337,70 @@ export type MenuItemWriteBody = {
   consumptionBands?: Record<string, number> | null;
 };
 
+export type MenuItemImportRow = {
+  category: string;
+  name: string;
+  defaultPrice: number | null;
+  defaultUnit: string;
+};
+
+/**
+ * CSV import. Rows show in the list immediately (temp ids); the background refetch swaps in real ids.
+ * Server skips items that already exist, so the refetch is the source of truth for counts.
+ */
+export function useBulkImportMenuItemsMutation() {
+  const qc = useQueryClient();
+  const canWrite = useSettingsWriteAccess();
+  const menuKey = queryKeys.menuItems.allGrouped();
+
+  return useMutation({
+    mutationFn: (rows: MenuItemImportRow[]) => api.settings.bulkCreateMenuItems(rows),
+    onMutate: async (rows) => {
+      if (!canWrite) return denyMutation();
+      await qc.cancelQueries({ queryKey: menuKey });
+      const snapshot = qc.getQueryData<SettingsMenuItemsByCategory>(menuKey);
+      const stamp = Date.now();
+      qc.setQueryData<SettingsMenuItemsByCategory>(menuKey, (old) => {
+        const next = { ...(old ?? { ...EMPTY_MENU_ITEMS_BY_CATEGORY }) } as Record<
+          string,
+          SettingsMenuItemsByCategory[keyof SettingsMenuItemsByCategory]
+        >;
+        rows.forEach((row, i) => {
+          const list = next[row.category] ?? [];
+          next[row.category] = [
+            ...list,
+            {
+              id: `temp_${stamp}_${i}`,
+              catererId: "",
+              category: row.category,
+              name: row.name,
+              defaultPrice: row.defaultPrice,
+              defaultUnit: row.defaultUnit as SettingsMenuItemsByCategory[keyof SettingsMenuItemsByCategory][number]["defaultUnit"],
+              usageCount: 0,
+              isDefault: false
+            }
+          ];
+        });
+        return next as SettingsMenuItemsByCategory;
+      });
+      return { snapshot };
+    },
+    onSuccess: (result) => {
+      void qc.invalidateQueries({ queryKey: menuKey });
+      invalidateQuoteBuilders(qc);
+      toast.success(
+        result.skipped > 0
+          ? `${result.created} imported, ${result.skipped} already existed`
+          : `${result.created} items imported`
+      );
+    },
+    onError: (err, _rows, ctx) => {
+      if (ctx?.snapshot) qc.setQueryData(menuKey, ctx.snapshot);
+      handleMutationError(err, ctx, "Import failed — changes reverted");
+    }
+  });
+}
+
 export function useCreateMenuItemMutation() {
   const qc = useQueryClient();
   const canWrite = useSettingsWriteAccess();

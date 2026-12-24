@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Edit2, Loader2, Plus, Trash2, X } from "lucide-react";
+import { Download, Edit2, Loader2, Plus, Trash2, Upload, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -52,6 +53,8 @@ import {
   type SettingsItemCategory,
   type SettingsMenuItem
 } from "@/lib/settings-types";
+import { buildCsv, buildMenuItemsExportRows, downloadCsv } from "@/lib/menu-items-csv";
+import { MenuItemsImportDialog } from "./menu-items-import-dialog";
 
 type ItemCategory = SettingsItemCategory;
 type MenuItem = SettingsMenuItem;
@@ -592,8 +595,16 @@ export function MenuItemsSection() {
   const { can } = usePermissions();
   const canWrite = can("settings:write");
   const { data: categories = [] } = useMenuCategoriesQuery();
+  const [importOpen, setImportOpen] = useState(false);
 
   const totalItems = Object.values(itemsByCategory).flat().length;
+
+  function handleExport() {
+    const date = new Date().toISOString().slice(0, 10);
+    const rows = buildMenuItemsExportRows(itemsByCategory, categories);
+    downloadCsv(`menu-items-${date}.csv`, buildCsv(rows));
+    toast.success(`Exported ${rows.length} item${rows.length !== 1 ? "s" : ""}`);
+  }
   const error = queryError?.message ?? null;
 
   if (loading && totalItems === 0) {
@@ -610,10 +621,24 @@ export function MenuItemsSection() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        {totalItems} total item{totalItems !== 1 ? "s" : ""} across all categories
-        {refreshing ? " · refreshing…" : ""}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          {totalItems} total item{totalItems !== 1 ? "s" : ""} across all categories
+          {refreshing ? " · refreshing…" : ""}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {canWrite ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => setImportOpen(true)}>
+              <Upload className="mr-1 h-4 w-4" />
+              Import CSV
+            </Button>
+          ) : null}
+          <Button type="button" variant="outline" size="sm" onClick={handleExport}>
+            <Download className="mr-1 h-4 w-4" />
+            Export CSV
+          </Button>
+        </div>
+      </div>
 
       <MenuCategoriesManager canWrite={canWrite} />
 
@@ -632,6 +657,15 @@ export function MenuItemsSection() {
           />
         ))}
       </div>
+
+      {canWrite ? (
+        <MenuItemsImportDialog
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          categories={categories}
+          itemsByCategory={itemsByCategory}
+        />
+      ) : null}
     </div>
   );
 }
