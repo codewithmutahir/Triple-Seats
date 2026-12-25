@@ -91,6 +91,20 @@ function formatShortDate(iso: string) {
   }
 }
 
+function formatDisplayDateTime(iso: string) {
+  try {
+    return new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
 function statusVariant(
   status: string
 ): "lead" | "booked" | "completed" | "discussion" | "lost" | "outline" {
@@ -226,7 +240,7 @@ export default function ReportsPage() {
 
   function leadReportCsvRows() {
     return (summary?.leadReports ?? []).map((row) => [
-      formatDisplayDate(row.bookingDate),
+      formatDisplayDateTime(row.bookingDate),
       formatDisplayDate(row.eventDate),
       row.status,
       row.customerName,
@@ -586,7 +600,7 @@ export default function ReportsPage() {
                   paginatedLeadReports.map((row) => (
                     <TableRow key={row.eventId}>
                       <TableCell className="whitespace-nowrap">
-                        {formatShortDate(row.bookingDate)}
+                        {formatDisplayDateTime(row.bookingDate)}
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
                         {formatShortDate(row.eventDate)}

@@ -28,6 +28,7 @@ export type DashboardUpcomingRow = {
 export type LeadsListResponse = {
   items: Array<{
     id: string;
+    submittedAt: string;
     leadId: string | null;
     guestName: string;
     guestEmail: string | null;
