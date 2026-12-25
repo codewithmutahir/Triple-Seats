@@ -351,6 +351,7 @@ router.get("/", async (req: Request, res: Response) => {
           venueName: true,
           guestCountEstimate: true,
           createdAt: true,
+          lead: { select: { createdAt: true } },
           primaryGuest: {
             select: {
               firstName: true,
@@ -385,7 +386,8 @@ router.get("/", async (req: Request, res: Response) => {
         endTime: ev.endTime?.toISOString() ?? null,
         location: ev.venueAddress ?? ev.venueName ?? "—",
         guestCount: ev.guestCountEstimate,
-        status: ev.status
+        status: ev.status,
+        submittedAt: (ev.lead?.createdAt ?? ev.createdAt).toISOString()
       };
     });
 

@@ -70,6 +70,14 @@ function formatDisplayDate(iso: string) {
   }
 }
 
+function formatSubmittedAt(iso: string) {
+  try {
+    return format(new Date(iso), "MMM d, yyyy · h:mm a");
+  } catch {
+    return iso;
+  }
+}
+
 function csvEscape(value: string | number | null | undefined) {
   const s = value == null ? "" : String(value);
   if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
@@ -533,6 +541,7 @@ export default function LeadsPage() {
                     <TableHead>Type</TableHead>
                     <TableHead className="hidden sm:table-cell">Date</TableHead>
                     <TableHead className="hidden md:table-cell">Time</TableHead>
+                    <TableHead className="hidden md:table-cell">Submitted</TableHead>
                     <TableHead className="hidden lg:table-cell">Location</TableHead>
                     <TableHead className="text-right">Guests</TableHead>
                     <TableHead>Status</TableHead>
@@ -635,6 +644,9 @@ function LeadTableRow({
       </TableCell>
       <TableCell className="hidden md:table-cell whitespace-nowrap text-sm text-muted-foreground">
         {formatEventTimeRange(row.startTime, row.endTime)}
+      </TableCell>
+      <TableCell className="hidden md:table-cell whitespace-nowrap text-sm">
+        {formatSubmittedAt(row.submittedAt)}
       </TableCell>
       <TableCell className="hidden lg:table-cell max-w-[180px] truncate text-sm">
         {row.location}
