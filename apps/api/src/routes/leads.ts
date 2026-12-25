@@ -8,6 +8,7 @@ import {
   eventTypeTitle,
   isCustomerType,
   isEventType,
+  legacyEventToServiceFields,
   type CustomerTypeValue,
   type EventTypeValue
 } from "../lib/event-customer-types";
@@ -215,6 +216,7 @@ router.post("/", leadFormLimiter, async (req: Request, res: Response) => {
           primaryGuestId: guest.id,
           title: eventTypeTitle(payload.eventType),
           eventType: payload.eventType,
+          ...legacyEventToServiceFields(payload.eventType),
           customerType: payload.customerType,
           status: "lead",
           eventDate,

@@ -32,6 +32,22 @@ export const ORDER_MODE_LABELS: Record<OrderModeValue, string> = {
   pickup: "Pickup",
 };
 
+export const PRICING_MODEL_VALUES = ["by_tray", "per_head"] as const;
+export type PricingModelValue = (typeof PRICING_MODEL_VALUES)[number];
+
+export const PRICING_MODEL_LABELS: Record<PricingModelValue, string> = {
+  by_tray: "By tray",
+  per_head: "Per head"
+};
+
+/** Keep in sync with apps/api/src/lib/event-customer-types.ts */
+export const DEFAULT_PRICING_MODEL_BY_EVENT_TYPE: Record<EventTypeValue, PricingModelValue> = {
+  delivery: "by_tray",
+  pickup: "by_tray",
+  order_by_tray: "per_head",
+  full_service: "per_head"
+};
+
 export const CUSTOMER_TYPE_VALUES = ["b2b", "b2c"] as const;
 
 export type CustomerTypeValue = (typeof CUSTOMER_TYPE_VALUES)[number];

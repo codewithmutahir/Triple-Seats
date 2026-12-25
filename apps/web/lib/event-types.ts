@@ -43,6 +43,7 @@ export type EventDetailPayload = {
   additionalNotes: string;
   activity: ActivityEntry[];
   createdAt: string;
+  submittedAt: string;
   primaryGuest: GuestPayload | null;
   tasks: TaskPayload[];
 };

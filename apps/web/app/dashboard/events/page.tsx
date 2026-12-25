@@ -48,10 +48,6 @@ import {
   CUSTOMER_TYPE_LABELS,
   EVENT_TYPE_LABELS,
   EVENT_TYPE_VALUES,
-  ORDER_MODE_LABELS,
-  ORDER_MODE_VALUES,
-  SERVICE_TYPE_LABELS,
-  SERVICE_TYPE_VALUES,
   formatCustomerType,
   formatEventServiceLabel,
   formatEventType,
@@ -715,7 +711,7 @@ function EventDetailInner() {
                   <h1 className="font-heading text-3xl font-semibold tracking-tight text-[#1B2A4A]">
                     {event.eventTypeLabel ?? formatEventType(event.eventType)}
                   </h1>
-                  <p className="mt-1 text-xs text-muted-foreground">Created {formatShortDateTime(event.createdAt)}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Submitted {formatShortDateTime(event.submittedAt)}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={statusVariant(event.status)} className="capitalize">
@@ -906,53 +902,28 @@ function EventDetailInner() {
                     <p>{locationDisplay}</p>
                   </div>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">Event type</p>
-                    {canWriteEvents ? (
-                      <Select
-                        value={event.serviceType ?? "full_service"}
-                        disabled={fieldSaving}
-                        onValueChange={(v) => void patchEvent({ serviceType: v as ServiceTypeValue })}
-                      >
-                        <SelectTrigger className="bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {SERVICE_TYPE_VALUES.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {SERVICE_TYPE_LABELS[value]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <p className="text-sm">{event.serviceTypeLabel ?? SERVICE_TYPE_LABELS.full_service}</p>
-                    )}
-                  </div>
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">Order mode</p>
-                    {canWriteEvents ? (
-                      <Select
-                        value={event.orderMode ?? "delivery"}
-                        disabled={fieldSaving}
-                        onValueChange={(v) => void patchEvent({ orderMode: v as OrderModeValue })}
-                      >
-                        <SelectTrigger className="bg-white">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {ORDER_MODE_VALUES.map((value) => (
-                            <SelectItem key={value} value={value}>
-                              {ORDER_MODE_LABELS[value]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    ) : (
-                      <p className="text-sm">{event.orderModeLabel ?? ORDER_MODE_LABELS.delivery}</p>
-                    )}
-                  </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Event type</p>
+                  {canWriteEvents ? (
+                    <Select
+                      value={event.eventType}
+                      disabled={fieldSaving}
+                      onValueChange={(v) => void patchEvent({ eventType: v as EventTypeValue })}
+                    >
+                      <SelectTrigger className="bg-white">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {EVENT_TYPE_VALUES.map((value) => (
+                          <SelectItem key={value} value={value}>
+                            {EVENT_TYPE_LABELS[value]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <p className="text-sm">{event.eventTypeLabel ?? formatEventType(event.eventType)}</p>
+                  )}
                 </div>
               </div>
               {event.preferredSlots.length > 0 ? (

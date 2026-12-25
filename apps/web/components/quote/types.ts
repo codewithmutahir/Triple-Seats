@@ -107,6 +107,10 @@ export type Quote = {
   createdAt?: string;
   updatedAt?: string;
   packageSelections?: Record<string, Record<string, { id: string; name: string }[]>>;
+  /** Effective pricing layout (override or event-type default). */
+  pricingModel?: "by_tray" | "per_head";
+  /** Explicit quote override; null = follow event-type default. */
+  pricingModelOverride?: "by_tray" | "per_head" | null;
   lineItems: QuoteLineItem[];
   event?: QuoteEvent;
 };

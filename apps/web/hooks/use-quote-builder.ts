@@ -649,6 +649,8 @@ export function useQuoteBuilderMutations(eventId: string | null) {
     depositPct: number;
     dueDate: string | null;
     notes: string | null;
+    /** null = reset to event-type default */
+    pricingModel?: "by_tray" | "per_head" | null;
   };
 
   const saveQuoteSettingsMutation = useMutation({
@@ -681,7 +683,13 @@ export function useQuoteBuilderMutations(eventId: string | null) {
           taxRate: settings.taxRate,
           depositPct: settings.depositPct,
           notes: settings.notes,
-          dueDate: settings.dueDate
+          dueDate: settings.dueDate,
+          ...(settings.pricingModel !== undefined
+            ? {
+                pricingModelOverride: settings.pricingModel,
+                pricingModel: settings.pricingModel ?? old.quote.pricingModel
+              }
+            : {})
         }
       }));
 
@@ -696,7 +704,9 @@ export function useQuoteBuilderMutations(eventId: string | null) {
           taxRate: result.quote.taxRate,
           depositPct: result.quote.depositPct,
           notes: result.quote.notes,
-          dueDate: result.quote.dueDate ?? null
+          dueDate: result.quote.dueDate ?? null,
+          pricingModel: result.quote.pricingModel,
+          pricingModelOverride: result.quote.pricingModelOverride
         }
       }));
     },

@@ -31,7 +31,12 @@ import { seedPackagesForCaterer } from "../lib/seed-packages";
 import { syncMenuPreferencesForPackage, loadMenuPreferencesForEvent } from "../lib/menu-preferences";
 import { archiveQuote, getLatestActiveQuote } from "../lib/event-quotes";
 import { parsePackageSelections } from "../lib/package-selections";
-import { isCustomerType, type CustomerTypeValue } from "../lib/event-customer-types";
+import {
+  isCustomerType,
+  isPricingModel,
+  resolvePricingModel,
+  type CustomerTypeValue
+} from "../lib/event-customer-types";
 import {
   findIdempotentLineItemId,
   parseQuoteItemIdempotencyKey,
@@ -550,6 +555,7 @@ router.patch("/:id", async (req: Request, res: Response) => {
       notes?: string | null;
       status?: string;
       packageSelections?: unknown;
+      pricingModel?: string | null;
     };
 
     const updated = await prisma.$transaction(async (tx) => {
@@ -603,6 +609,15 @@ router.patch("/:id", async (req: Request, res: Response) => {
           throw Object.assign(new Error("Invalid packageSelections."), { status: 400 });
         }
         data.packageSelections = packageSelections;
+      }
+      if (body.pricingModel !== undefined) {
+        if (body.pricingModel === null || body.pricingModel === "") {
+          data.pricingModel = null;
+        } else if (typeof body.pricingModel === "string" && isPricingModel(body.pricingModel)) {
+          data.pricingModel = body.pricingModel;
+        } else {
+          throw Object.assign(new Error("Invalid pricing model."), { status: 400 });
+        }
       }
 
       const newTaxRate =
