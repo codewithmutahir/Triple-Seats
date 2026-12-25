@@ -41,6 +41,7 @@ export default function InviteAcceptPage({ params }: { params: Promise<{ token: 
   const [accepting, setAccepting] = useState(false);
   const [switchingAccount, setSwitchingAccount] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -111,13 +112,16 @@ export default function InviteAcceptPage({ params }: { params: Promise<{ token: 
 
   const acceptInvite = useCallback(async () => {
     setAccepting(true);
+    setAcceptError(null);
     try {
       const res = await api.invite.accept(inviteToken);
       router.push(res.redirect ?? redirectTarget);
       router.refresh();
     } catch (e) {
-      autoAcceptStarted.current = false;
-      toast.error(e instanceof Error ? e.message : "Failed to accept invitation");
+      // Auto-retry nahi: error dikhao, user "Try again" dabaye
+      const message = e instanceof Error ? e.message : "Failed to accept invitation";
+      setAcceptError(message);
+      toast.error(message);
     } finally {
       setAccepting(false);
     }
@@ -234,7 +238,10 @@ export default function InviteAcceptPage({ params }: { params: Promise<{ token: 
   }
 
   const showWrongAccount = session?.user && !emailMatches;
-  const showOpening = emailMatches && !requiresManualAccept && (accepting || autoAcceptStarted.current);
+  const showAcceptError =
+    emailMatches && !requiresManualAccept && !accepting && Boolean(acceptError);
+  const showOpening =
+    emailMatches && !requiresManualAccept && !acceptError && (accepting || autoAcceptStarted.current);
   const showManualAccept = emailMatches && requiresManualAccept && !showOpening;
   const showExistingPasswordSignIn =
     Boolean(invite.accountExists && invite.hasPassword) && !emailMatches && !showWrongAccount && !showOpening;
@@ -274,6 +281,19 @@ export default function InviteAcceptPage({ params }: { params: Promise<{ token: 
             <div className="flex flex-col items-center gap-2 py-4">
               <Loader2 className="h-6 w-6 animate-spin text-[#1B2A4A]" />
               <p className="text-sm font-medium text-[#1B2A4A]">Opening your calendar…</p>
+            </div>
+          ) : showAcceptError ? (
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-950" role="alert">
+                <p>Invitation accept nahi ho paya: {acceptError}</p>
+              </div>
+              <Button
+                type="button"
+                className="w-full bg-[#1B2A4A] hover:bg-[#152238]"
+                onClick={() => void acceptInvite()}
+              >
+                Try again
+              </Button>
             </div>
           ) : showWrongAccount ? (
             <div className="space-y-3 border-t border-slate-100 pt-4">

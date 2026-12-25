@@ -32,6 +32,7 @@ export default function InviteContinuePage({ params }: { params: Promise<{ token
   const [loading, setLoading] = useState(true);
   const [accepting, setAccepting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [acceptError, setAcceptError] = useState<string | null>(null);
   const [acknowledgeLimitedAccess, setAcknowledgeLimitedAccess] = useState(false);
 
   const signedInEmail = session?.user?.email ?? null;
@@ -68,13 +69,16 @@ export default function InviteContinuePage({ params }: { params: Promise<{ token
 
   const acceptInvite = useCallback(async () => {
     setAccepting(true);
+    setAcceptError(null);
     try {
       const res = await api.invite.accept(inviteToken);
       router.push(res.redirect ?? redirectTarget);
       router.refresh();
     } catch (e) {
-      autoAcceptStarted.current = false;
-      toast.error(e instanceof Error ? e.message : "Failed to finish setup");
+      // Auto-retry nahi: error dikhao, user "Try again" dabaye
+      const message = e instanceof Error ? e.message : "Failed to finish setup";
+      setAcceptError(message);
+      toast.error(message);
     } finally {
       setAccepting(false);
     }
@@ -202,6 +206,27 @@ export default function InviteContinuePage({ params }: { params: Promise<{ token
               onClick={() => void acceptInvite()}
             >
               {accepting ? "Opening calendar…" : "Continue to vendor calendar"}
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (acceptError && !accepting) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <Card className="w-full max-w-md">
+          <CardContent className="space-y-4 py-8 text-center">
+            <p className="text-sm text-red-950" role="alert">
+              Invitation accept nahi ho paya: {acceptError}
+            </p>
+            <Button
+              type="button"
+              className="w-full bg-[#1B2A4A] hover:bg-[#152238]"
+              onClick={() => void acceptInvite()}
+            >
+              Try again
             </Button>
           </CardContent>
         </Card>
