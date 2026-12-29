@@ -1,7 +1,7 @@
 import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 
-import { getResend, resendFromEmail } from "./mail";
+import { getResend, resendFromEmailFor } from "./mail";
 import { loadQuoteForCaterer } from "./quote-package-mutations";
 import { formatTierLabel, getActiveTier } from "./quote-totals";
 import type { QuoteWithRelations } from "./quote-serialize";
@@ -100,7 +100,7 @@ export async function sendQuoteEmail(
 
   const quoteData = quoteForSend as QuoteWithRelations;
   const { generateQuotePdfBuffer, buildQuoteEmailHtml } = await loadQuotePdf();
-  const pdfBuffer = await generateQuotePdfBuffer(quoteData);
+  const pdfBuffer = await generateQuotePdfBuffer(quoteData, { name: caterer.name });
   if (!pdfBuffer.length) {
     throw new Error("Generated PDF was empty.");
   }
@@ -110,9 +110,9 @@ export async function sendQuoteEmail(
 
   const { error: sendError } = await resend.emails.send(
     {
-      from: resendFromEmail(),
+      from: resendFromEmailFor(caterer.name),
       to: guestEmail,
-      subject: "Your Catering Quote from CaterPro",
+      subject: `Your Catering Quote from ${caterer.name}`,
       html,
       attachments: [
         {

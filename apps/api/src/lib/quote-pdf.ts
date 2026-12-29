@@ -403,6 +403,7 @@ function buildTermsSection(): React.ReactElement {
 /** Customer-facing quote PDF — used by both download and email attachment. */
 export function buildCustomerQuotePdfDocument(
   quote: QuoteWithRelations,
+  caterer: { name: string },
   menuPreferences: PdfMenuPreference[] = []
 ): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const guestCount = quote.event?.guestCountEstimate ?? 0;
@@ -491,7 +492,7 @@ export function buildCustomerQuotePdfDocument(
       React.createElement(
         View,
         { style: styles.headerRow },
-        React.createElement(Text, { style: styles.logo }, "Tripeseats"),
+        React.createElement(Text, { style: styles.logo }, caterer.name),
         React.createElement(Text, { style: styles.title }, "CATERING QUOTE")
       ),
       React.createElement(Text, { style: styles.sectionTitle }, "Guest Information"),
@@ -629,22 +630,27 @@ export function buildCustomerQuotePdfDocument(
         ? React.createElement(
             View,
             null,
-            React.createElement(Text, { style: styles.sectionTitle }, "Special Notes"),
+            React.createElement(Text, { style: styles.sectionTitle }, "Notes to Customer"),
             React.createElement(View, { style: styles.notesBox }, React.createElement(Text, null, customerNotes))
           )
         : null,
       buildTermsSection(),
-      React.createElement(Text, { style: styles.footer }, "Thank you for choosing Tripeseats")
+      React.createElement(Text, { style: styles.footer }, `Thank you for choosing ${caterer.name}`)
     )
   );
 }
 
-export async function generateCustomerQuotePdfBuffer(quote: QuoteWithRelations): Promise<Buffer> {
+export async function generateCustomerQuotePdfBuffer(
+  quote: QuoteWithRelations,
+  caterer: { name: string }
+): Promise<Buffer> {
   try {
     const hasPackage = quote.lineItems.some((item) => item.unitType === "tiered_per_head");
     const menuPreferences =
       hasPackage && quote.eventId ? await loadMenuPreferencesForEvent(quote.eventId) : [];
-    const buffer = await renderToBuffer(buildCustomerQuotePdfDocument(quote, menuPreferences));
+    const buffer = await renderToBuffer(
+      buildCustomerQuotePdfDocument(quote, caterer, menuPreferences)
+    );
     return Buffer.from(buffer);
   } catch (err) {
     if (process.env.NODE_ENV !== "production") {
@@ -662,8 +668,11 @@ export async function generateCustomerQuotePdfBuffer(quote: QuoteWithRelations):
 }
 
 /** @deprecated Use generateCustomerQuotePdfBuffer — kept for existing imports. */
-export async function generateQuotePdfBuffer(quote: QuoteWithRelations): Promise<Buffer> {
-  return generateCustomerQuotePdfBuffer(quote);
+export async function generateQuotePdfBuffer(
+  quote: QuoteWithRelations,
+  caterer: { name: string }
+): Promise<Buffer> {
+  return generateCustomerQuotePdfBuffer(quote, caterer);
 }
 
 export function buildQuoteEmailHtml(

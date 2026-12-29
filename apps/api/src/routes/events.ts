@@ -344,6 +344,8 @@ router.patch("/:id", async (req: Request, res: Response) => {
       serviceType?: string;
       orderMode?: string;
       customerType?: string;
+      venueName?: string | null;
+      venueAddress?: string | null;
     };
 
     const existing = await loadEventForCaterer(id, caterer.id);
@@ -357,7 +359,22 @@ router.patch("/:id", async (req: Request, res: Response) => {
       orderMode?: OrderModeValue;
       customerType?: CustomerTypeValue;
       title?: string;
+      venueName?: string | null;
+      venueAddress?: string | null;
     } = {};
+
+    for (const field of ["venueName", "venueAddress"] as const) {
+      if (body[field] === undefined) continue;
+      const raw = body[field];
+      if (raw !== null && typeof raw !== "string") {
+        return res.status(400).json({ error: `Invalid ${field}.` });
+      }
+      const trimmed = raw?.trim() ?? "";
+      if (trimmed.length > 300) {
+        return res.status(400).json({ error: `${field} is too long.` });
+      }
+      data[field] = trimmed || null;
+    }
 
     let nextServiceType =
       (existing.serviceType as ServiceTypeValue | null) ??

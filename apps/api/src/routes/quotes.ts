@@ -1131,7 +1131,7 @@ router.post("/:id/pdf", async (req: Request, res: Response) => {
     }
 
     const { generateQuotePdfBuffer } = await loadQuotePdf();
-    const buffer = await generateQuotePdfBuffer(quoteForPdf);
+    const buffer = await generateQuotePdfBuffer(quoteForPdf, { name: caterer.name });
     if (!buffer.length) {
       return res.status(500).json({ error: "Generated PDF was empty." });
     }
