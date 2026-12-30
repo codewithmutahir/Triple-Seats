@@ -154,7 +154,8 @@ function unitTypeSummary(item: QuoteLineItem, guestCount: number): string {
     return `(${item.quantity} pieces)`;
   }
   if (item.unitType === "by_tray") {
-    return item.quantity === 1 ? "(1 tray)" : `(${item.quantity} trays)`;
+    const trayCount = Math.ceil(item.quantity);
+    return trayCount === 1 ? "(1 tray)" : `(${trayCount} trays)`;
   }
   return "(flat)";
 }
