@@ -13,7 +13,8 @@ import {
   type EventTypeValue
 } from "../lib/event-customer-types";
 import { combineDateAndTime, formatTimeRange, parseTimeString } from "../lib/event-datetime";
-import { escapeHtml, getResend, resendFromEmail } from "../lib/mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "../lib/mail";
+import { catererDisplayNameById } from "../lib/caterer-brand";
 import { leadFormLimiter } from "../lib/rate-limit";
 import { parsePagination } from "../lib/pagination";
 import { getAuthorizedSession } from "../lib/authorized-session";
@@ -246,8 +247,9 @@ router.post("/", leadFormLimiter, async (req: Request, res: Response) => {
     }
 
     if (resend) {
+      const catererName = await catererDisplayNameById(catererId);
       await resend.emails.send({
-        from: resendFromEmail(),
+        from: resendFromEmailFor(catererName),
         to: payload.email,
         subject: "We received your catering inquiry",
         html: `<p>Hi ${escapeHtml(payload.guestName)},</p>

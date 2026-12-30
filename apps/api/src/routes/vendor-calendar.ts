@@ -15,6 +15,7 @@ import {
   revokeCalendarOnlyAccessIfOrphaned
 } from "../lib/calendar-only-session";
 import { getAuthorizedSession } from "../lib/authorized-session";
+import { catererDisplayNameById } from "../lib/caterer-brand";
 import {
   expirePendingInviteIfNeeded,
   freshInviteSentAt,
@@ -258,11 +259,13 @@ function queueAttendeeInvites(
     isPrivate: boolean;
   },
   owner: { name: string | null; email: string },
-  attendees: AttendeeInput[]
+  attendees: AttendeeInput[],
+  catererName: string
 ) {
   for (const attendee of attendees) {
     void sendVendorCalendarAttendeeInviteEmail({
       to: attendee.email,
+      catererName,
       attendeeName: attendee.name,
       ownerName: owner.name,
       ownerEmail: owner.email,
@@ -284,6 +287,7 @@ async function replaceAttendees(
   opts: {
     entry: Parameters<typeof queueAttendeeInvites>[0];
     owner: { name: string | null; email: string };
+    catererName: string;
   }
 ) {
   if (attendees === undefined) return;
@@ -308,7 +312,7 @@ async function replaceAttendees(
 
   const newlyAdded = attendees.filter((a) => !existingEmails.has(a.email.toLowerCase()));
   if (newlyAdded.length > 0) {
-    queueAttendeeInvites(opts.entry, opts.owner, newlyAdded);
+    queueAttendeeInvites(opts.entry, opts.owner, newlyAdded, opts.catererName);
   }
 }
 
@@ -595,7 +599,8 @@ router.post("/entries", async (req: Request, res: Response) => {
       queueAttendeeInvites(
         row,
         { name: user.name ?? null, email: user.email },
-        parsed.data.attendees
+        parsed.data.attendees,
+        caterer.name
       );
     }
 
@@ -685,6 +690,7 @@ router.patch("/entries/:id", async (req: Request, res: Response) => {
     });
 
     if (parsed.data.attendees !== undefined && existing.owner.email) {
+      const catererName = await catererDisplayNameById(existing.catererId);
       await replaceAttendees(id, existing.catererId, parsed.data.attendees, {
         entry: {
           title: row.title,
@@ -696,7 +702,8 @@ router.patch("/entries/:id", async (req: Request, res: Response) => {
           notes: row.notes,
           isPrivate: row.isPrivate
         },
-        owner: { name: existing.owner.name, email: existing.owner.email }
+        owner: { name: existing.owner.name, email: existing.owner.email },
+        catererName
       });
     }
 

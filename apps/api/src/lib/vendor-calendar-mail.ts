@@ -1,6 +1,7 @@
 import { prisma } from "@tripeseats/database";
 
-import { escapeHtml, getResend, resendFromEmail } from "./mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "./mail";
+import { catererDisplayNameById } from "./caterer-brand";
 import { expandVendorCalendarOccurrences } from "./vendor-calendar-recurrence";
 
 const DISPATCH_WINDOW_MS = 15 * 60 * 1000;
@@ -28,6 +29,7 @@ function formatWhen(startAt: Date, endAt: Date, allDay: boolean) {
 
 export async function sendVendorCalendarReminderEmail(opts: {
   to: string;
+  catererName: string;
   ownerName: string | null;
   title: string;
   startAt: Date;
@@ -51,10 +53,10 @@ export async function sendVendorCalendarReminderEmail(opts: {
 
   await sendWithRetry(async () => {
     const { error } = await resend.emails.send({
-      from: resendFromEmail(),
+      from: resendFromEmailFor(opts.catererName),
       to: opts.to,
       subject: `Reminder: ${opts.title}`,
-      html: `<p>Hi,</p><p>This is a reminder for <strong>${title}</strong> on ${escapeHtml(when)} (${owner}'s vendor calendar).</p>${locationLine}${meetLine}<p>— Tripeseats</p>`
+      html: `<p>Hi,</p><p>This is a reminder for <strong>${title}</strong> on ${escapeHtml(when)} (${owner}'s vendor calendar).</p>${locationLine}${meetLine}<p>— ${escapeHtml(opts.catererName)}</p>`
     });
     if (error) throw new Error(error.message);
   });
@@ -64,6 +66,7 @@ export async function sendVendorCalendarReminderEmail(opts: {
 
 export async function sendVendorCalendarAttendeeInviteEmail(opts: {
   to: string;
+  catererName: string;
   attendeeName?: string | null;
   ownerName: string | null;
   ownerEmail: string;
@@ -95,10 +98,10 @@ export async function sendVendorCalendarAttendeeInviteEmail(opts: {
 
   await sendWithRetry(async () => {
     const { error } = await resend.emails.send({
-      from: resendFromEmail(),
+      from: resendFromEmailFor(opts.catererName),
       to: opts.to,
       subject: `Invitation: ${opts.title}`,
-      html: `<p>Hi ${greet},</p><p>${owner} invited you to <strong>${title}</strong> on ${escapeHtml(when)}.</p>${locationLine}${meetLine}${notesLine}<p>— Tripeseats Vendor Calendar</p>`
+      html: `<p>Hi ${greet},</p><p>${owner} invited you to <strong>${title}</strong> on ${escapeHtml(when)}.</p>${locationLine}${meetLine}${notesLine}<p>— ${escapeHtml(opts.catererName)} Vendor Calendar</p>`
     });
     if (error) throw new Error(error.message);
   });
@@ -108,6 +111,7 @@ export async function sendVendorCalendarAttendeeInviteEmail(opts: {
 
 export async function sendVendorCalendarExternalInviteEmail(opts: {
   to: string;
+  catererName: string;
   inviteeName?: string | null;
   acceptUrl: string;
   expiresAt: Date;
@@ -116,6 +120,7 @@ export async function sendVendorCalendarExternalInviteEmail(opts: {
   if (!resend) return { sent: false as const, reason: "email_not_configured" as const };
 
   const greet = escapeHtml(opts.inviteeName?.trim() || "there");
+  const brand = escapeHtml(opts.catererName);
   const url = escapeHtml(opts.acceptUrl);
   const expiry = escapeHtml(
     opts.expiresAt.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
@@ -123,10 +128,10 @@ export async function sendVendorCalendarExternalInviteEmail(opts: {
 
   await sendWithRetry(async () => {
     const { error } = await resend.emails.send({
-      from: resendFromEmail(),
+      from: resendFromEmailFor(opts.catererName),
       to: opts.to,
-      subject: `You're invited to manage your vendor calendar on Tripeseats`,
-      html: `<p>Hi ${greet},</p><p>You've been invited to manage your personal vendor calendar on Tripeseats.</p><p>Open the link below, then click <strong>Email me a sign-in link</strong> — we'll sign you in with one click (no password required).</p><p><a href="${url}">Open your invitation</a></p><p><strong>This invitation expires on ${expiry}.</strong> After that, ask your administrator to send a new one.</p><p>— Tripeseats</p>`
+      subject: `You're invited to manage your vendor calendar on ${brand}`,
+      html: `<p>Hi ${greet},</p><p>You've been invited to manage your personal vendor calendar on ${brand}.</p><p>Open the link below, then click <strong>Email me a sign-in link</strong> — we'll sign you in with one click (no password required).</p><p><a href="${url}">Open your invitation</a></p><p><strong>This invitation expires on ${expiry}.</strong> After that, ask your administrator to send a new one.</p><p>— ${brand}</p>`
     });
     if (error) throw new Error(error.message);
   });
@@ -159,7 +164,8 @@ export async function dispatchDueVendorCalendarReminders(now = new Date()) {
       recurrenceDaysOfWeek: true,
       recurrenceEndAt: true,
       recurrenceCount: true,
-      owner: { select: { email: true, name: true } }
+      owner: { select: { email: true, name: true } },
+      caterer: { select: { name: true } }
     },
     take: 500
   });
@@ -199,6 +205,7 @@ export async function dispatchDueVendorCalendarReminders(now = new Date()) {
       try {
         const result = await sendVendorCalendarReminderEmail({
           to: row.owner.email,
+          catererName: row.caterer.name,
           ownerName: row.owner.name,
           title: row.title,
           startAt: occ.startAt,

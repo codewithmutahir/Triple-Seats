@@ -2,7 +2,7 @@ import type { Prisma } from "@tripeseats/database";
 import { prisma } from "@tripeseats/database";
 import { Router, type Request, type Response } from "express";
 
-import { escapeHtml, getResend, resendFromEmail } from "../lib/mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "../lib/mail";
 import { buildPaginatedResponse, parsePagination } from "../lib/pagination";
 import { getAuthorizedSession } from "../lib/authorized-session";
 import { handleRouteError } from "../lib/route-errors";
@@ -164,7 +164,7 @@ router.post("/", async (req: Request, res: Response) => {
       }
 
       const { error: sendError } = await resend.emails.send({
-        from: resendFromEmail(),
+        from: resendFromEmailFor(caterer.name),
         to: guestEmail,
         replyTo: caterer.email,
         subject: `Message from ${caterer.name} regarding your event`,

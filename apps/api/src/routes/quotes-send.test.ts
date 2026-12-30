@@ -34,6 +34,7 @@ vi.mock("../lib/persist-quote-totals", () => ({
 vi.mock("../lib/mail", () => ({
   getResend: mocks.getResend,
   resendFromEmail: () => "test@example.com",
+  resendFromEmailFor: () => "test@example.com",
   escapeHtml: (s: string) => s
 }));
 

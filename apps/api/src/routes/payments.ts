@@ -4,7 +4,7 @@ import { Router, type Request, type Response } from "express";
 import { getLatestActiveQuote } from "../lib/event-quotes";
 import { getAuthorizedSession } from "../lib/authorized-session";
 import { createCloverHostedCheckout, resolveCloverConfigForCaterer } from "../lib/clover";
-import { escapeHtml, getResend, resendFromEmail } from "../lib/mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "../lib/mail";
 import { handleRouteError } from "../lib/route-errors";
 import { timer } from "../lib/perf";
 
@@ -138,6 +138,7 @@ async function sendPaymentLinkEmail(opts: {
   amount: number;
   checkoutUrl: string;
   eventTitle: string;
+  catererName: string;
   note?: string;
 }) {
   const resend = getResend();
@@ -151,7 +152,7 @@ async function sendPaymentLinkEmail(opts: {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       const { error } = await resend.emails.send({
-        from: resendFromEmail(),
+        from: resendFromEmailFor(opts.catererName),
         to: opts.to,
         subject: `Payment request — ${opts.eventTitle}`,
         html: `
@@ -407,6 +408,7 @@ router.post("/links", async (req: Request, res: Response) => {
         amount,
         checkoutUrl: session.href,
         eventTitle: event.title?.trim() || "your event",
+        catererName: caterer.name,
         note: note || undefined
       });
       emailSent = mail.sent;

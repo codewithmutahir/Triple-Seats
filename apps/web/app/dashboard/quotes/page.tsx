@@ -90,7 +90,7 @@ import { isForbiddenError } from "@/lib/api-error";
 import { quoteAnalytics } from "@/lib/quote-analytics";
 import { browserTimer } from "@/lib/perf";
 import { cn } from "@/lib/utils";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 function statusBadgeVariant(status: QuoteStatus) {
   switch (status) {
@@ -197,6 +197,49 @@ function QuoteBuilderPage() {
   } = useQuoteBuilderMutations(eventId);
 
   const quote = builderData?.quote ?? null;
+
+  const [editingLocation, setEditingLocation] = useState(false);
+  const [locationNameDraft, setLocationNameDraft] = useState("");
+  const [locationAddressDraft, setLocationAddressDraft] = useState("");
+
+  const locationMutation = useMutation({
+    mutationFn: (vals: { venueName: string | null; venueAddress: string | null }) =>
+      api.events.update(eventId!, vals),
+    onMutate: async (vals) => {
+      const key = queryKeys.quotes.builder(eventId!);
+      await qc.cancelQueries({ queryKey: key });
+      const snapshot = qc.getQueryData(key);
+      qc.setQueryData(key, (old: typeof builderData) =>
+        old?.quote
+          ? { ...old, quote: { ...old.quote, event: { ...old.quote.event, ...vals } } }
+          : old
+      );
+      return { snapshot };
+    },
+    onError: (_err, _vals, ctx) => {
+      if (ctx?.snapshot !== undefined) {
+        qc.setQueryData(queryKeys.quotes.builder(eventId!), ctx.snapshot);
+      }
+      toast.error("Location save failed — changes reverted");
+    }
+  });
+
+  function startEditingLocation() {
+    setLocationNameDraft(quote?.event?.venueName ?? "");
+    setLocationAddressDraft(quote?.event?.venueAddress ?? "");
+    setEditingLocation(true);
+  }
+
+  function saveLocation() {
+    setEditingLocation(false);
+    const venueName = locationNameDraft.trim() || null;
+    const venueAddress = locationAddressDraft.trim() || null;
+    if (venueName === (quote?.event?.venueName ?? null) && venueAddress === (quote?.event?.venueAddress ?? null)) {
+      return;
+    }
+    locationMutation.mutate({ venueName, venueAddress });
+  }
+
   const lineItems = quote?.lineItems ?? [];
   const packages = (builderData?.packages ?? []) as CateringPackage[];
   const menuItemsByCategory = (builderData?.menuItemsByCategory ?? {}) as Partial<
@@ -1173,7 +1216,57 @@ function QuoteBuilderPage() {
               quote.event?.endTime
             )}{" "}
             · {location}
+            {canWriteQuotes && !editingLocation ? (
+              <Button
+                variant="link"
+                size="sm"
+                className="ml-2 h-auto p-0 text-xs"
+                onClick={startEditingLocation}
+              >
+                Edit location
+              </Button>
+            ) : null}
           </p>
+          {editingLocation ? (
+            <div className="mt-2 grid gap-2 sm:max-w-md">
+              <div>
+                <Label htmlFor="quote-venue-name" className="text-xs">
+                  Venue name
+                </Label>
+                <Input
+                  id="quote-venue-name"
+                  value={locationNameDraft}
+                  maxLength={300}
+                  placeholder="e.g. Grand Hall"
+                  onChange={(e) => setLocationNameDraft(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="quote-venue-address" className="text-xs">
+                  Address
+                </Label>
+                <Input
+                  id="quote-venue-address"
+                  value={locationAddressDraft}
+                  maxLength={300}
+                  placeholder="Street, city"
+                  onChange={(e) => setLocationAddressDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") saveLocation();
+                    if (e.key === "Escape") setEditingLocation(false);
+                  }}
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={saveLocation}>
+                  Save location
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setEditingLocation(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </div>
         <div className="flex w-fit flex-col items-end gap-1.5 sm:items-end">
           {(quote.event?.status ?? builderData?.event?.status) ? (
@@ -1507,7 +1600,7 @@ function QuoteBuilderPage() {
               </div>
               <div>
                 <Label htmlFor="quote-notes" className="text-xs">
-                  Notes
+                  Notes to customer
                 </Label>
                 <Textarea
                   id="quote-notes"

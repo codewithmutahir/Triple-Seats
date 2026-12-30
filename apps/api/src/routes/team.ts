@@ -5,7 +5,7 @@ import { Router, type Request, type Response } from "express";
 
 import { AUDIT_ACTIONS, serializeAuditLog, writeAuditLog } from "../lib/audit-log";
 import { getAuthorizedSession } from "../lib/authorized-session";
-import { escapeHtml, getResend, resendFromEmail } from "../lib/mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "../lib/mail";
 import { canAssignRole, isCalendarOnlyRole } from "../lib/permissions";
 import {
   expirePendingInviteIfNeeded,
@@ -278,7 +278,7 @@ router.post("/invite", async (req: Request, res: Response) => {
     const resend = getResend();
     if (resend) {
       await resend.emails.send({
-        from: resendFromEmail(),
+        from: resendFromEmailFor(caterer.name),
         to: email,
         subject: "You've been invited to join CaterPro",
         html: `<p>You've been invited to join <strong>${escapeHtml(caterer.name)}</strong> on CaterPro as <strong>${escapeHtml(targetRole)}</strong>.</p><p><a href="${escapeHtml(acceptUrl)}">Accept invitation</a></p><p>This link expires in ${inviteTtlDays()} days.</p>`
