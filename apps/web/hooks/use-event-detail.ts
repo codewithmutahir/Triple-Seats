@@ -195,6 +195,12 @@ export function useEventDetailMutations(eventId: string | null) {
       patchCache((old) => ({
         ...old,
         ...(typeof data.eventType === "string" ? { eventType: data.eventType as EventDetailPayload["eventType"] } : {}),
+        ...(typeof data.venueName === "string" || data.venueName === null
+          ? { venueName: data.venueName }
+          : {}),
+        ...(typeof data.venueAddress === "string" || data.venueAddress === null
+          ? { venueAddress: data.venueAddress }
+          : {}),
         ...(typeof data.serviceType === "string"
           ? { serviceType: data.serviceType as ServiceTypeValue }
           : {}),
@@ -209,6 +215,21 @@ export function useEventDetailMutations(eventId: string | null) {
         patchQuoteBuilderEvent({
           ...(typeof data.customerType === "string" ? { customerType: data.customerType } : {}),
           ...(typeof data.eventType === "string" ? { eventType: data.eventType } : {})
+        });
+      }
+      if (
+        typeof data.venueName === "string" ||
+        data.venueName === null ||
+        typeof data.venueAddress === "string" ||
+        data.venueAddress === null
+      ) {
+        patchQuoteBuilderEvent({
+          ...(typeof data.venueName === "string" || data.venueName === null
+            ? { venueName: data.venueName }
+            : {}),
+          ...(typeof data.venueAddress === "string" || data.venueAddress === null
+            ? { venueAddress: data.venueAddress }
+            : {})
         });
       }
       return { prev };
@@ -229,7 +250,9 @@ export function useEventDetailMutations(eventId: string | null) {
         patchQuoteBuilderEvent({
           customerType: ctx.prev.customerType,
           eventType: ctx.prev.eventType,
-          title: ctx.prev.title
+          title: ctx.prev.title,
+          venueName: ctx.prev.venueName,
+          venueAddress: ctx.prev.venueAddress
         });
       }
       handleMutationError(err, ctx, "Failed to update event");
