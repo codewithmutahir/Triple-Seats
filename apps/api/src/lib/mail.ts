@@ -11,22 +11,30 @@ export function getResend(): Resend | null {
   return resendClient;
 }
 
-export function resendFromEmail(): string {
-  return process.env.RESEND_FROM_EMAIL?.trim() || "Tripeseats <onboarding@resend.dev>";
+/** Shown only when no caterer name can be resolved (e.g. very first signup mail). */
+export const FALLBACK_CATERER_NAME = "Catering Team";
+
+/** Strip characters that break email headers / HTML attributes and cap length. */
+export function cleanCatererName(name: string | null | undefined): string | null {
+  const value = (name ?? "").replace(/[<>"\r\n]/g, "").trim().slice(0, 80);
+  return value || null;
+}
+
+/** Sender address only (from RESEND_FROM_EMAIL, display name removed). */
+function resendSenderAddress(): string {
+  const raw = process.env.RESEND_FROM_EMAIL?.trim() || "onboarding@resend.dev";
+  const match = raw.match(/<([^>]+)>\s*$/);
+  return match ? match[1] : raw;
 }
 
 /**
  * From header with the caterer's name as display name.
- * Address part still comes from RESEND_FROM_EMAIL (the Resend-verified sender).
- * Falls back to the default sender when no usable name is given.
+ * Address comes from RESEND_FROM_EMAIL (the Resend-verified sender).
+ * No platform name is ever used as the display name.
  */
 export function resendFromEmailFor(catererName: string | null | undefined): string {
-  const base = resendFromEmail();
-  const name = (catererName ?? "").replace(/[<>"\r\n]/g, "").trim().slice(0, 80);
-  if (!name) return base;
-  const match = base.match(/<([^>]+)>\s*$/);
-  const address = match ? match[1] : base;
-  return `${name} <${address}>`;
+  const name = cleanCatererName(catererName) ?? FALLBACK_CATERER_NAME;
+  return `${name} <${resendSenderAddress()}>`;
 }
 
 export function escapeHtml(text: string): string {

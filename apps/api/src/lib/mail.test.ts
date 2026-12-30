@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { resendFromEmailFor } from "./mail";
+import { cleanCatererName, resendFromEmailFor } from "./mail";
 
 const ORIGINAL = process.env.RESEND_FROM_EMAIL;
 
@@ -19,14 +19,22 @@ describe("resendFromEmailFor", () => {
     expect(resendFromEmailFor("Sunset Catering")).toBe("Sunset Catering <quotes@mail.example.com>");
   });
 
-  it("falls back to default sender when name is empty", () => {
+  it("never uses the platform name as display name", () => {
     process.env.RESEND_FROM_EMAIL = "Tripeseats <quotes@mail.example.com>";
-    expect(resendFromEmailFor("   ")).toBe("Tripeseats <quotes@mail.example.com>");
-    expect(resendFromEmailFor(null)).toBe("Tripeseats <quotes@mail.example.com>");
+    expect(resendFromEmailFor("   ")).toBe("Catering Team <quotes@mail.example.com>");
+    expect(resendFromEmailFor(null)).toBe("Catering Team <quotes@mail.example.com>");
+    expect(resendFromEmailFor("Tripeseats")).toBe("Tripeseats <quotes@mail.example.com>");
   });
 
   it("strips header-breaking characters from the name", () => {
     process.env.RESEND_FROM_EMAIL = "Tripeseats <quotes@mail.example.com>";
     expect(resendFromEmailFor('Evil <x>"\r\nBcc')).toBe("Evil xBcc <quotes@mail.example.com>");
+  });
+});
+
+describe("cleanCatererName", () => {
+  it("returns null for empty input", () => {
+    expect(cleanCatererName("  ")).toBeNull();
+    expect(cleanCatererName(undefined)).toBeNull();
   });
 });

@@ -196,7 +196,7 @@ CREATE TABLE "payment_reminders" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "caterers_email_key" ON "caterers"("email");
-
+b
 -- CreateIndex
 CREATE INDEX "guests_catererId_createdAt_idx" ON "guests"("catererId", "createdAt");
 

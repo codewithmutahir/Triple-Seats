@@ -8,7 +8,8 @@ import { prisma } from "@tripeseats/database";
 
 import { isLocalHostname } from "./is-local-hostname";
 import { allowedWebOrigins } from "./origins";
-import { escapeHtml, getResend, resendFromEmail } from "./mail";
+import { escapeHtml, getResend, resendFromEmailFor } from "./mail";
+import { catererDisplayNameForUser } from "./caterer-brand";
 import { deliverMagicLinkEmail, magicLinkExpiresSeconds } from "./magic-link-mail";
 import { passwordSecurityBeforeHook } from "./password-auth-hook";
 
@@ -26,14 +27,15 @@ const authEmail =
             user,
             url
           }: {
-            user: { email: string; name?: string | null };
+            user: { id: string; email: string; name?: string | null };
             url: string;
           }) => {
             const greeting = user.name ? `Hi ${escapeHtml(user.name)}` : "Hi";
+            const brand = await catererDisplayNameForUser(user.id, user.name);
             await resend.emails.send({
-              from: resendFromEmail(),
+              from: resendFromEmailFor(brand),
               to: user.email,
-              subject: "Verify your Tripeseats email",
+              subject: `Verify your ${brand} email`,
               html: `<p>${greeting},</p><p>Confirm your email to finish setting up your account.</p><p><a href="${escapeHtml(url)}">Verify email</a></p><p>If you did not sign up, you can ignore this message.</p>`
             });
           }
@@ -43,14 +45,15 @@ const authEmail =
             user,
             url
           }: {
-            user: { email: string; name?: string | null };
+            user: { id: string; email: string; name?: string | null };
             url: string;
           }) => {
             const greeting = user.name ? `Hi ${escapeHtml(user.name)}` : "Hi";
+            const brand = await catererDisplayNameForUser(user.id, user.name);
             await resend.emails.send({
-              from: resendFromEmail(),
+              from: resendFromEmailFor(brand),
               to: user.email,
-              subject: "Reset your Tripeseats password",
+              subject: `Reset your ${brand} password`,
               html: `<p>${greeting},</p><p>We received a request to reset your password. Use the link below (it expires soon).</p><p><a href="${escapeHtml(url)}">Reset password</a></p><p>If you did not ask for this, you can ignore this email.</p>`
             });
           }
