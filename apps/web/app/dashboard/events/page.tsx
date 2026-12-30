@@ -494,6 +494,7 @@ function EventDetailInner() {
   const [guestEditing, setGuestEditing] = useState(false);
   const [additionalNotes, setAdditionalNotes] = useState("");
   const [eventTimeEdit, setEventTimeEdit] = useState("");
+  const [eventLocationEdit, setEventLocationEdit] = useState("");
   const taskMutationSeqRef = useRef(0);
   const bumpTaskOp = () => ++taskMutationSeqRef.current;
   const isLatestTaskOp = (opId: number) => opId === taskMutationSeqRef.current;
@@ -511,6 +512,9 @@ function EventDetailInner() {
     });
     setAdditionalNotes(event.additionalNotes);
     setEventTimeEdit(event.eventTime ?? "");
+    setEventLocationEdit(
+      event.venueAddress || event.venueName || event.eventLocationFromNotes || ""
+    );
   }, [event]);
 
   useEffect(() => {
@@ -561,6 +565,17 @@ function EventDetailInner() {
     const prev = event.eventTime?.trim() || null;
     if (next === prev) return;
     timeMutation.mutate(next);
+  }
+
+  function saveEventLocation() {
+    if (!eventId || !event || !canWriteEvents) return;
+    const next = eventLocationEdit.trim();
+    if (!next || next === locationDisplay) return;
+    updateMutation.mutate(
+      event.venueAddress
+        ? { venueAddress: next }
+        : { venueName: next }
+    );
   }
 
   function saveNotes() {
@@ -897,9 +912,20 @@ function EventDetailInner() {
                 </div>
                 <div className="flex items-start gap-2">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                  <div>
+                  <div className="w-full">
                     <p className="text-xs font-medium text-muted-foreground">Location</p>
-                    <p>{locationDisplay}</p>
+                    {canWriteEvents ? (
+                      <Input
+                        id="event-location"
+                        value={eventLocationEdit}
+                        disabled={fieldSaving}
+                        onChange={(e) => setEventLocationEdit(e.target.value)}
+                        onBlur={saveEventLocation}
+                        className="mt-1 h-9"
+                      />
+                    ) : (
+                      <p>{locationDisplay}</p>
+                    )}
                   </div>
                 </div>
                 <div className="space-y-2">
