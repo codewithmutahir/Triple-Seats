@@ -164,7 +164,8 @@ export async function dispatchDueVendorCalendarReminders(now = new Date()) {
       recurrenceDaysOfWeek: true,
       recurrenceEndAt: true,
       recurrenceCount: true,
-      owner: { select: { email: true, name: true } }
+      owner: { select: { email: true, name: true } },
+      caterer: { select: { name: true } }
     },
     take: 500
   });
@@ -204,6 +205,7 @@ export async function dispatchDueVendorCalendarReminders(now = new Date()) {
       try {
         const result = await sendVendorCalendarReminderEmail({
           to: row.owner.email,
+          catererName: row.caterer.name,
           ownerName: row.owner.name,
           title: row.title,
           startAt: occ.startAt,
