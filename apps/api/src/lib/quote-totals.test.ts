@@ -6,6 +6,7 @@ import {
   isGuestDrivenUnit,
   lineItemTotal,
   normalizeLineQuantity,
+  remainingBalanceAfterPayments,
   resolveQuantityOnUpdate
 } from "./quote-totals";
 
@@ -37,6 +38,12 @@ describe("api per-head guest-driven quantity", () => {
 });
 
 describe("api quote-totals", () => {
+  it("calculates remaining balance after completed payments", () => {
+    expect(remainingBalanceAfterPayments(3980, 3980)).toBe(0);
+    expect(remainingBalanceAfterPayments(3980, 1500)).toBe(2480);
+    expect(remainingBalanceAfterPayments(3980, 4200)).toBe(0);
+  });
+
   it("matches web calculation for mixed units", () => {
     const totals = calculateQuoteTotals(
       [

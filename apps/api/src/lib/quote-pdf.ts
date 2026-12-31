@@ -35,7 +35,8 @@ import {
   formatTaxRatePercent,
   formatUsd,
   getActiveTier,
-  lineItemTotal
+  lineItemTotal,
+  remainingBalanceAfterPayments
 } from "./quote-totals";
 import type { QuoteWithRelations } from "./quote-serialize";
 import { loadMenuPreferencesForEvent, type MenuPreferenceRow } from "./menu-preferences";
@@ -404,7 +405,8 @@ function buildTermsSection(): React.ReactElement {
 export function buildCustomerQuotePdfDocument(
   quote: QuoteWithRelations,
   caterer: { name: string },
-  menuPreferences: PdfMenuPreference[] = []
+  menuPreferences: PdfMenuPreference[] = [],
+  totalPaid = 0
 ): React.ReactElement<import("@react-pdf/renderer").DocumentProps> {
   const guestCount = quote.event?.guestCountEstimate ?? 0;
   const isTrayFormat =
@@ -613,11 +615,23 @@ export function buildCustomerQuotePdfDocument(
           React.createElement(Text, null, `Deposit Required (${Math.round(quote.depositPct * 100)}%)`),
           React.createElement(Text, null, formatUsd(totals.deposit))
         ),
+        totalPaid > 0
+          ? React.createElement(
+              View,
+              { style: styles.totalsRow },
+              React.createElement(Text, null, "Total Paid"),
+              React.createElement(Text, null, formatUsd(totalPaid))
+            )
+          : null,
         React.createElement(
           View,
           { style: styles.totalsRow },
           React.createElement(Text, null, "Balance Due"),
-          React.createElement(Text, null, formatUsd(totals.balance))
+          React.createElement(
+            Text,
+            null,
+            formatUsd(remainingBalanceAfterPayments(totals.grandTotal, totalPaid))
+          )
         ),
         React.createElement(
           View,
@@ -642,14 +656,15 @@ export function buildCustomerQuotePdfDocument(
 
 export async function generateCustomerQuotePdfBuffer(
   quote: QuoteWithRelations,
-  caterer: { name: string }
+  caterer: { name: string },
+  totalPaid = 0
 ): Promise<Buffer> {
   try {
     const hasPackage = quote.lineItems.some((item) => item.unitType === "tiered_per_head");
     const menuPreferences =
       hasPackage && quote.eventId ? await loadMenuPreferencesForEvent(quote.eventId) : [];
     const buffer = await renderToBuffer(
-      buildCustomerQuotePdfDocument(quote, caterer, menuPreferences)
+      buildCustomerQuotePdfDocument(quote, caterer, menuPreferences, totalPaid)
     );
     return Buffer.from(buffer);
   } catch (err) {
@@ -670,9 +685,10 @@ export async function generateCustomerQuotePdfBuffer(
 /** @deprecated Use generateCustomerQuotePdfBuffer — kept for existing imports. */
 export async function generateQuotePdfBuffer(
   quote: QuoteWithRelations,
-  caterer: { name: string }
+  caterer: { name: string },
+  totalPaid = 0
 ): Promise<Buffer> {
-  return generateCustomerQuotePdfBuffer(quote, caterer);
+  return generateCustomerQuotePdfBuffer(quote, caterer, totalPaid);
 }
 
 export function buildQuoteEmailHtml(

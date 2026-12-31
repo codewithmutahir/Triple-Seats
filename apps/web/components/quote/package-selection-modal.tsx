@@ -14,8 +14,9 @@ import {
   DialogHeader,
   DialogTitle
 } from "@/components/ui/dialog";
-import { PACKAGE_ITEM_SECTIONS } from "@/lib/event-customer-types";
 import { expandPackageSlotLabels } from "@/lib/menu-preference-slots";
+import { menuItemsForPackageItem } from "@/lib/package-item-categories";
+import type { MenuCategory } from "@/lib/menu-categories";
 import type { MenuPreferenceEntry } from "@/lib/menu-preference-types";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +25,7 @@ export type PackageSelectionModalProps = {
   onOpenChange: (open: boolean) => void;
   mode: "add" | "edit";
   pkg: CateringPackage | null;
+  menuCategories: MenuCategory[];
   menuItemsByCategory: Partial<Record<ItemCategory, MenuItem[]>>;
   existingPreferences?: MenuPreferenceEntry[];
   confirming?: boolean;
@@ -32,13 +34,10 @@ export type PackageSelectionModalProps = {
 
 type SelectedEntry = { id: string; name: string };
 
-function categoryForLabel(label: string): ItemCategory | null {
-  return PACKAGE_ITEM_SECTIONS[label] ?? null;
-}
-
 function prefsToSelections(
   packageItems: { label: string; quantity: number }[],
   preferences: MenuPreferenceEntry[],
+  menuCategories: MenuCategory[],
   menuItemsByCategory: Partial<Record<ItemCategory, MenuItem[]>>
 ): Record<string, SelectedEntry[]> {
   const result: Record<string, SelectedEntry[]> = {};
@@ -53,8 +52,7 @@ function prefsToSelections(
   }
 
   for (const item of packageItems) {
-    const category = categoryForLabel(item.label);
-    const options = category ? (menuItemsByCategory[category] ?? []) : [];
+    const options = menuItemsForPackageItem(item.label, menuCategories, menuItemsByCategory);
     const byName = new Map(options.map((o) => [o.name, o] as const));
     const fromPrefs = prefNamesByLabel.get(item.label) ?? [];
     const selected: SelectedEntry[] = [];
@@ -107,6 +105,7 @@ export function PackageSelectionModal({
   onOpenChange,
   mode,
   pkg,
+  menuCategories,
   menuItemsByCategory,
   existingPreferences = [],
   confirming = false,
@@ -126,11 +125,12 @@ export function PackageSelectionModal({
       prefsToSelections(
         packageItems.map((i) => ({ label: i.label, quantity: i.quantity })),
         existingPreferences,
+        menuCategories,
         menuItemsByCategory
       )
     );
     setError(null);
-  }, [open, pkg?.id, packageItems, existingPreferences, menuItemsByCategory]);
+  }, [open, pkg?.id, packageItems, existingPreferences, menuCategories, menuItemsByCategory]);
 
   function toggleItem(label: string, quantity: number, item: MenuItem) {
     setSelectedByLabel((prev) => {
@@ -187,8 +187,11 @@ export function PackageSelectionModal({
           ) : (
             <ul className="space-y-3">
               {packageItems.map((item) => {
-                const category = categoryForLabel(item.label);
-                const options = category ? (menuItemsByCategory[category] ?? []) : [];
+                const options = menuItemsForPackageItem(
+                  item.label,
+                  menuCategories,
+                  menuItemsByCategory
+                );
                 const selected = selectedByLabel[item.label] ?? [];
                 const selectedIds = new Set(selected.map((s) => s.id));
                 const available = options.filter((o) => !selectedIds.has(o.id));

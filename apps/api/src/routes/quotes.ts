@@ -1130,8 +1130,23 @@ router.post("/:id/pdf", async (req: Request, res: Response) => {
       return res.status(404).json({ error: "Quote not found." });
     }
 
+    const paidAmount = quoteForPdf.eventId
+      ? await prisma.payment.aggregate({
+          where: {
+            eventId: quoteForPdf.eventId,
+            catererId: caterer.id,
+            status: "completed"
+          },
+          _sum: { amount: true }
+        })
+      : null;
+
     const { generateQuotePdfBuffer } = await loadQuotePdf();
-    const buffer = await generateQuotePdfBuffer(quoteForPdf, { name: caterer.name });
+    const buffer = await generateQuotePdfBuffer(
+      quoteForPdf,
+      { name: caterer.name },
+      paidAmount?._sum.amount ?? 0
+    );
     if (!buffer.length) {
       return res.status(500).json({ error: "Generated PDF was empty." });
     }
