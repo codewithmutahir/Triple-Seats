@@ -24,6 +24,15 @@ import {
   DialogTitle
 } from "@/components/ui/dialog";
 import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -37,6 +46,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   useCreatePackageMutation,
   useDeletePackageMutation,
+  useSettingsMenuItemsQuery,
   useSettingsPackagesQuery,
   useUpdatePackageMutation,
   useUpdateTierPriceMutation,
@@ -53,6 +63,7 @@ import {
 } from "@/lib/package-kitchen-qty";
 import { motion } from "@/lib/motion";
 import { formatUsd } from "@/lib/quote-totals";
+import { MENU_SECTIONS } from "@/components/quote/types";
 import { cn } from "@/lib/utils";
 
 type Package = SettingsPackage;
@@ -294,6 +305,26 @@ function ItemsEditor({
 }) {
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [overIndex, setOverIndex] = useState<number | null>(null);
+  const {
+    data: menuItemsByCategory = {},
+    isLoading: menuItemsLoading,
+    isError: menuItemsError,
+    refetch: refetchMenuItems
+  } = useSettingsMenuItemsQuery();
+  const menuItemGroups = Object.entries(menuItemsByCategory)
+    .map(([category, menuItems]) => ({
+      category,
+      label:
+        MENU_SECTIONS.find((section) => section.category === category)?.label ??
+        category.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase()),
+      menuItems
+    }))
+    .filter((group) => group.menuItems.length > 0);
+  const menuItems = menuItemGroups.flatMap((group) => group.menuItems);
+
+  function menuItemForLabel(label: string) {
+    return menuItems.find((menuItem) => menuItem.name === label);
+  }
 
   function updateItem(index: number, field: "label" | "quantity", value: string | number) {
     const updated = [...items];
@@ -368,12 +399,50 @@ function ItemsEditor({
             >
               <GripVertical className="h-4 w-4" />
             </button>
-            <Input
-              value={item.label}
-              onChange={(e) => updateItem(i, "label", e.target.value)}
-              placeholder="Item name (e.g. Appetizer, Chicken Gravy)"
-              className="flex-1"
-            />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Select
+                value={
+                  menuItemForLabel(item.label)
+                    ? `menu:${menuItemForLabel(item.label)?.id ?? ""}`
+                    : "custom"
+                }
+                onValueChange={(value) => {
+                  if (value === "custom") {
+                    updateItem(i, "label", "");
+                    return;
+                  }
+                  const nextMenuItem = menuItems.find(
+                    (menuItem) => `menu:${menuItem.id}` === value
+                  );
+                  if (nextMenuItem) updateItem(i, "label", nextMenuItem.name);
+                }}
+              >
+                <SelectTrigger aria-label={`Choose included item ${i + 1}`}>
+                  <SelectValue placeholder="Choose a menu item" />
+                </SelectTrigger>
+                <SelectContent>
+                  {menuItemGroups.map((group) => (
+                    <SelectGroup key={group.category}>
+                      <SelectLabel>{group.label}</SelectLabel>
+                      {group.menuItems.map((menuItem) => (
+                        <SelectItem key={menuItem.id} value={`menu:${menuItem.id}`}>
+                          {menuItem.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ))}
+                  <SelectItem value="custom">Custom item…</SelectItem>
+                </SelectContent>
+              </Select>
+              {!menuItemForLabel(item.label) ? (
+                <Input
+                  value={item.label}
+                  onChange={(e) => updateItem(i, "label", e.target.value)}
+                  placeholder="Enter a custom item"
+                  aria-label={`Custom item name ${i + 1}`}
+                />
+              ) : null}
+            </div>
             <span className="text-muted-foreground">×</span>
             <Input
               type="number"
@@ -381,6 +450,7 @@ function ItemsEditor({
               value={item.quantity}
               onChange={(e) => updateItem(i, "quantity", parseInt(e.target.value) || 1)}
               className="w-16"
+              aria-label={`Quantity for ${item.label || "custom item"}`}
             />
             <Button
               type="button"
@@ -395,6 +465,17 @@ function ItemsEditor({
           </div>
         ))}
       </div>
+      {menuItemsLoading ? (
+        <p className="text-xs text-muted-foreground">Loading menu items…</p>
+      ) : null}
+      {menuItemsError ? (
+        <div className="flex items-center gap-2 text-sm text-destructive">
+          <span>Couldn’t load menu items. Custom items are still available.</span>
+          <Button type="button" variant="outline" size="sm" onClick={() => refetchMenuItems()}>
+            Retry
+          </Button>
+        </div>
+      ) : null}
       <Button type="button" variant="outline" size="sm" onClick={addItem}>
         <Plus className="mr-1 h-3 w-3" />
         Add Item

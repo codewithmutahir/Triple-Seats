@@ -129,6 +129,10 @@ export function calculateQuoteTotals(
   return { subtotal, tax, grandTotal, deposit, balance };
 }
 
+export function remainingBalanceAfterPayments(grandTotal: number, totalPaid: number): number {
+  return Math.max(0, grandTotal - totalPaid);
+}
+
 /**
  * Per-head food items guest count se khud calculate hote hain.
  * Quantity yahan ignore hoti hai (hamesha 1 store hoti hai), taaki guest count x quantity double na ho.

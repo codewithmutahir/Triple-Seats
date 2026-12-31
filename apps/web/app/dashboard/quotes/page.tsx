@@ -1330,6 +1330,7 @@ function QuoteBuilderPage() {
             onOpenChange={setPackageModalOpen}
             mode={packageModalMode}
             pkg={modalPackage}
+            menuCategories={menuCategories}
             menuItemsByCategory={menuItemsByCategory}
             existingPreferences={menuPreferences}
             confirming={packageModalConfirming}
